@@ -4,9 +4,9 @@ import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { createElement, Settings, Box, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus } from 'lucide';
+import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
-import { val, fmt, solveStr, summary, ao, subOf } from './stats.js';
+import { val, fmt, solveStr, summary, subOf } from './stats.js';
 import { take } from './scramble.js';
 import { cubeNet } from './cube.js';
 import { drawChart } from './chart.js';
@@ -27,24 +27,21 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 $('#app').innerHTML = `
 <div id="root" class="idle">
   <header class="top">
-    <div class="hl"><button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button></div>
-    <button class="ttl" id="bSess" aria-label="Choose session"><span class="ev"><span id="evName"></span>${ic(ChevronDown, 16)}</span><span id="sessName"></span></button>
-    <div class="hr">
-      <nav class="tabs panel" data-v="timer"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
-      <button class="ibtn panel" id="bEvent" aria-label="Choose puzzle">${ic(Box)}</button>
-    </div>
+    <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
+    <button class="ttl" id="bSess" aria-label="Choose puzzle and session"><span class="ev"><span id="evName"></span>${ic(ChevronDown, 16)}</span><span id="sessName"></span></button>
+    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="scr">
       <button class="ibtn panel" id="bInsp" aria-label="Toggle inspection" aria-pressed="false"></button>
-      <div class="scr-mid panel"><p id="scrText" class="scr-text"></p><span id="scrNote" class="note"></span></div>
+      <div class="scr-mid well"><p id="scrText" class="scr-text"></p><span id="scrNote" class="note"></span></div>
       <button class="ibtn panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
-      <button id="net" class="net panel" aria-label="Enlarge cube"></button>
     </section>
     <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
     <section class="bot">
       <div class="statsL" id="sideL"></div>
-      <section class="chartbox panel"><span id="legend" class="legend"></span><button id="rngBtn" class="chip" aria-label="Chart range"></button><div id="chart"></div></section>
+      <section class="chartbox well"><span id="legend" class="legend"></span><button id="rngBtn" class="chip" aria-label="Chart range"></button><div id="chart"></div></section>
+      <button id="net" class="net panel" aria-label="Enlarge cube"></button>
       <aside class="statsR" id="sideR"></aside>
     </section>
   </div>
@@ -118,38 +115,32 @@ function refreshHeader() {
 }
 
 const AO = ['Ao5', 'Ao12', 'Ao50', 'Ao100'];
-const card = (k) => `<div class="stat panel"><span class="k">${k}</span><b class="v" data-cur="${k}">–</b><span class="b" data-best="${k}">–</span></div>`;
+const card = (k, i) => `<div class="stat cmp panel" style="--i:${i}"><span class="k">${k}</span><b class="v" data-cur="${k}">–</b><span class="b" data-best="${k}">–</span></div>`;
 function buildStats() {
-  $('#sideL').innerHTML = card('Single') + card('Mean');
-  $('#sideR').innerHTML = `<button class="stat mini panel" id="aoTab" aria-label="Change average"><span class="k"><span id="aoK"></span> ›</span><b class="v" id="aoV">–</b><span class="b" id="aoB">–</span></button>
-    <div class="stat mini panel"><span class="k">Sub</span><b class="v" id="subV">–</b><span class="b" id="subB">–</span></div>`;
-  $('#aoTab').onclick = () => {
-    D.settings.ao = AO[(AO.indexOf(D.settings.ao) + 1) % AO.length]; save(); refreshStats();
-  };
+  $('#sideL').innerHTML = card('Single', 0) + card('Mean', 1);
+  $('#sideR').innerHTML = `<div class="aos panel" style="--i:3">${AO.map((k) => `<div class="ar"><span>${k}</span><b data-ao="${k}">–</b></div>`).join('')}</div>
+    <div class="subc panel" style="--i:4"><span>Sub</span><b id="subV">–</b></div>`;
 }
 function setText(el, txt) {
   if (el.textContent === txt) return;
   el.textContent = txt; retrig(el, 'bump');
 }
 function refreshStats() {
-  const L = sess().solves, d = dec(), sm = summary(L);
-  const single = sm.rows[0];
+  const L = sess().solves, d = dec(), sm = summary(L), single = sm.rows[0];
   setText($('[data-cur="Single"]'), fmt(single.cur, d));
   setText($('[data-best="Single"]'), 'Best ' + fmt(single.best, d));
   setText($('[data-cur="Mean"]'), fmt(sm.mean, d));
   setText($('[data-best="Mean"]'), `${sm.count} ${sm.count === 1 ? 'solve' : 'solves'}`);
-  const k = AO.includes(D.settings.ao) ? D.settings.ao : 'Ao12', a = sm.rows.find((r) => r.k === k);
-  $('#aoK').textContent = k;
-  setText($('#aoV'), fmt(a.cur, d));
-  setText($('#aoB'), 'Best ' + fmt(a.best, d));
-  const sub = subOf(L), a10 = ao(L, 10);
-  setText($('#subV'), sub == null ? '–' : String(sub));
-  setText($('#subB'), L.length < 10 ? `${L.length}/10 solves` : `Ao10 ${fmt(a10, d)}`);
+  for (const k of AO) setText($(`[data-ao="${k}"]`), fmt(sm.rows.find((r) => r.k === k).cur, d));
+  const sub = subOf(L);
+  setText($('#subV'), sub != null ? String(sub) : L.length < 10 ? `${L.length}/10` : '–');
 }
 
 const legendDefault = '<i class="k dot"></i>Single<i class="k ln"></i>Ao12';
+let chartW = 0;
 function refreshChart(animate = false) {
   const r = D.settings.range;
+  chartW = $('#chart').clientWidth;
   $('#rngBtn').textContent = 'Last ' + r;
   $('#legend').innerHTML = legendDefault;
   drawChart($('#chart'), sess().solves, r, (p) => {
@@ -273,17 +264,41 @@ $('#bInsp').onclick = () => {
 };
 
 /* ---------- cube zoom ---------- */
-const zoom = $('#zoom');
-$('#net').onclick = () => {
-  const svg = $('#net svg'); if (!svg) return;
-  zoom.innerHTML = `<div class="zbox panel">${svg.outerHTML}</div>`; zoom.classList.add('on');
+const zoom = $('#zoom'), netEl = $('#net');
+let zoomT = 0;
+const flip = (box, r) => {
+  const t = box.getBoundingClientRect();
+  return `translate(${r.left + r.width / 2 - t.left - t.width / 2}px, ${r.top + r.height / 2 - t.top - t.height / 2}px) scale(${r.width / t.width})`;
 };
-zoom.onclick = () => zoom.classList.remove('on');
+function openZoom() {
+  const svg = $('svg', netEl);
+  if (!svg || zoom.classList.contains('on')) return;
+  clearTimeout(zoomT);
+  zoom.innerHTML = `<div class="zbox">${svg.outerHTML}</div>`;
+  const box = zoom.firstElementChild;
+  zoom.classList.add('on');
+  box.style.transition = 'none';
+  box.style.transform = flip(box, netEl.getBoundingClientRect());
+  void box.offsetWidth;
+  box.style.transition = ''; box.style.transform = '';
+  netEl.style.visibility = 'hidden';
+  zoom.classList.add('show');
+}
+function closeZoom() {
+  const box = zoom.firstElementChild;
+  if (!box || !zoom.classList.contains('show')) return;
+  box.style.transform = flip(box, netEl.getBoundingClientRect());
+  zoom.classList.remove('show');
+  zoomT = setTimeout(() => { zoom.classList.remove('on'); netEl.style.visibility = ''; }, 340);
+}
+const zoomOpen = () => zoom.classList.contains('show');
+netEl.onclick = openZoom;
+zoom.onclick = closeZoom;
 
 /* ---------- solves view ---------- */
 const vS = $('#vSolves');
 function renderSolves() {
-  const top = vS.scrollTop, L = sess().solves, d = dec(), n = S.sel.size, sm = summary(L);
+  const old = $('.list', vS), top = old ? old.scrollTop : 0, L = sess().solves, d = dec(), n = S.sel.size, sm = summary(L);
   const sumChips = [['Mean', fmt(sm.mean, d)], ['Deviation', fmt(sm.dev, d)], ['Solves', sm.count], ['Last 5', L.slice(-5).reverse().map((s) => solveStr(s, d)).join('  ') || '–']]
     .map(([k, v]) => `<div class="stat panel"><span class="k">${k}</span><b class="v">${v}</b></div>`).join('');
   const rows = L.map((s, i) => i).reverse().map((i) => {
@@ -293,7 +308,7 @@ function renderSolves() {
   vS.innerHTML = `<div class="sum">${sumChips}</div><div class="sol-head"><span class="note">${n ? n + ' selected' : 'Tap a solve for details, hold to select'}</span>
     ${S.selMode ? `<div class="sol-actions"><button class="pill panel" id="selAll">Select all</button><button class="ibtn sm panel" id="selDel" aria-label="Delete selected" ${n ? '' : 'disabled'}>${ic(Trash2, 16)}</button></div>` : ''}</div>
     <div class="list">${rows || '<div class="empty">No solves yet</div>'}</div>`;
-  vS.scrollTop = top;
+  $('.list', vS).scrollTop = top;
 }
 let lp = 0, lpFired = false;
 vS.addEventListener('pointerdown', (e) => {
@@ -358,20 +373,32 @@ function switchSession(id) {
   timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
   refreshData(); refreshChart(true);
 }
-$('#bSess').onclick = () => {
+function sessionsBody() {
   const list = D.sessions.filter((s) => s.event === D.event);
-  sheet(event().name, `<div class="opts">${list.map((s) => `<button class="opt${s.id === D.current ? ' on' : ''}" data-id="${s.id}"><b>${esc(s.name)}</b><span>${s.solves.length} solves</span></button>`).join('')}</div>
-    <button class="btn" id="add">${ic(Plus, 16)} New session</button>`, (h) => {
-    h.onclick = (e) => { const b = e.target.closest('.opt'); if (b) { closeSheet(); switchSession(b.dataset.id); } };
-    $('#add', h).onclick = () => nameSheet('New session', `Session ${list.length + 1}`, 'Create', (v) => { const s = newSession(D.event, v); save(); switchSession(s.id); });
-  });
-};
-$('#bEvent').onclick = () => {
-  sheet('Puzzle', `<div class="opts">${EVENTS.map((e) => `<button class="opt${e.id === D.event ? ' on' : ''}" data-id="${e.id}"><b>${e.name}</b></button>`).join('')}</div>`, (h) => {
+  return `<h3 class="sec"><i></i>Puzzle</h3>
+    <div class="pzs">${EVENTS.map((e) => `<button class="pz${e.id === D.event ? ' on' : ''}" data-ev="${e.id}">${e.name}</button>`).join('')}</div>
+    <h3 class="sec"><i></i>Sessions</h3>
+    <div class="opts">${list.map((s) => `<button class="opt${s.id === D.current ? ' on' : ''}" data-id="${s.id}"><b>${esc(s.name)}</b><span>${s.solves.length} solves</span></button>`).join('')}</div>
+    <button class="btn" id="add">${ic(Plus, 16)} New session</button>`;
+}
+$('#bSess').onclick = () => {
+  sheet('Puzzle and session', sessionsBody(), (h) => {
     h.onclick = (e) => {
-      const b = e.target.closest('.opt'); if (!b) return;
-      closeSheet(); ensureSession(b.dataset.id); cancelInspect();
-      timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint(); refreshData(); loadScramble();
+      const pz = e.target.closest('.pz');
+      if (pz) {
+        if (pz.dataset.ev === D.event) return;
+        ensureSession(pz.dataset.ev); cancelInspect();
+        timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
+        refreshData(); loadScramble();
+        $('.sheet-b', h).innerHTML = sessionsBody();
+        return;
+      }
+      const b = e.target.closest('.opt');
+      if (b) { closeSheet(); switchSession(b.dataset.id); return; }
+      if (e.target.closest('#add')) {
+        const n = D.sessions.filter((s) => s.event === D.event).length;
+        nameSheet('New session', `Session ${n + 1}`, 'Create', (v) => { const s = newSession(D.event, v); save(); switchSession(s.id); });
+      }
     };
   });
 };
@@ -463,6 +490,7 @@ async function loadBg() {
   let b = null;
   try { b = await kvGet('bg'); } catch {}
   bgName = b ? b.name : '';
+  document.documentElement.classList.toggle('has-bg', !!b);
   if (!b) return;
   bgUrl = URL.createObjectURL(b.blob);
   el.innerHTML = (b.type || '').startsWith('video')
@@ -484,15 +512,18 @@ document.addEventListener('visibilitychange', () => {
 });
 
 App.addListener('backButton', () => {
-  if (zoom.classList.contains('on')) zoom.classList.remove('on');
+  if (zoomOpen()) closeZoom();
   else if (sheetOpen()) closeSheet();
   else if (S.selMode) { S.sel.clear(); S.selMode = false; renderSolves(); }
   else if (S.view === 'solves') showView('timer');
   else App.exitApp();
 }).catch(() => {});
 
-let rz=0;
-window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='timer')refreshChart();},150);});
+let rz = 0;
+new ResizeObserver(() => {
+  clearTimeout(rz);
+  rz = setTimeout(() => { if (S.view === 'timer' && Math.abs($('#chart').clientWidth - chartW) > 1) refreshChart(); }, 120);
+}).observe($('.chartbox'));
 
 /* ---------- boot ---------- */
 ensureSession(D.event);

@@ -43,8 +43,8 @@ const faceOf = (nm) => Object.keys(FACES).find((k) => FACES[k].every((v, i) => v
 
 export function cubeNet(n, text) {
   const st = applyScramble(n, text);
-  const m = n - 1;
-  const cell = 96 / (4 * n);
+  const m = n - 1, gap = 3;
+  const cell = (96 - 3 * gap) / (4 * n);
   const origin = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
   let rects = '';
   for (const s of st) {
@@ -53,9 +53,9 @@ export function cubeNet(n, text) {
     const [col, row] = {
       U: [ix, iz], F: [ix, m - iy], R: [m - iz, m - iy], B: [m - ix, m - iy], L: [iz, m - iy], D: [ix, m - iz],
     }[f];
-    const x = (origin[f][0] * n + col) * cell, y = (origin[f][1] * n + row) * cell;
+    const x = (origin[f][0] * n + col) * cell + origin[f][0] * gap, y = (origin[f][1] * n + row) * cell + origin[f][1] * gap;
     rects += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${(cell - 0.8).toFixed(2)}" height="${(cell - 0.8).toFixed(2)}" rx="1" fill="${COLORS[s.c]}"/>`;
   }
-  const h = 3 * n * cell;
+  const h = 3 * n * cell + 2 * gap;
   return `<svg viewBox="0 0 96 ${h.toFixed(2)}" width="96" height="${h.toFixed(0)}" role="img" aria-label="Scrambled cube">${rects}</svg>`;
 }

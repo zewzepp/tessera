@@ -62,3 +62,10 @@ test('subOf uses trimmed average of last 10', async () => {
   assert.equal(subOf([...S(11, 11, 11, 11, 11, 11, 11, 11, 11), dnf]), 12);
   assert.equal(subOf([...S(11, 11, 11, 11, 11, 11, 11, 11), dnf, dnf]), null);
 });
+
+test('cube net has 54 stickers and gaps between faces', async () => {
+  const { cubeNet } = await import('../src/cube.js');
+  const svg = cubeNet(3, 'R U');
+  assert.equal((svg.match(/<rect/g) || []).length, 54);
+  assert.match(svg, /viewBox="0 0 96 71\.25"/);
+});

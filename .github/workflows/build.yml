@@ -25,7 +25,7 @@ jobs:
         run: |
           cp -r resources/android/res/. android/app/src/main/res/
           find android/app/src/main/res -name 'splash.png' -exec cp resources/splash.png {} \;
-          sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|&\n        <item name="android:navigationBarColor">#0a0e17</item>|' android/app/src/main/res/values/styles.xml
+          sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|&\n        <item name="android:navigationBarColor">#0a0e17</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>|' android/app/src/main/res/values/styles.xml
       - run: sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
