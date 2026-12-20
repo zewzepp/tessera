@@ -2,8 +2,8 @@ import { val, fmt, ao } from './stats.js';
 
 const tick = (v) => fmt(Math.round(v / 100) * 100, 1);
 
-export function drawChart(el, L, range, onRead) {
-  const W = el.clientWidth || 320, H = 156, pl = 44, pr = 8, pt = 10, pb = 12;
+export function drawChart(el, L, range, onRead, animate = false) {
+  const W = el.clientWidth || 320, H = 72, pl = 40, pr = 8, pt = 8, pb = 8;
   const start = Math.max(0, L.length - range);
   const pts = [];
   for (let i = start; i < L.length; i++) {
@@ -33,7 +33,7 @@ export function drawChart(el, L, range, onRead) {
   let dots = '', line = '', best = null;
   pts.forEach((p, k) => {
     if (Number.isFinite(p.v)) {
-      dots += `<circle cx="${X(k).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2" class="gd"/>`;
+      dots += `<circle cx="${X(k).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="1.6" class="gd"/>`;
       if (!best || p.v < best.v) best = { ...p, k };
     }
     if (Number.isFinite(p.a)) line += `${line ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(p.a).toFixed(1)}`;
@@ -41,8 +41,8 @@ export function drawChart(el, L, range, onRead) {
   const bx = X(best.k), by = Y(best.v), left = bx > W - 90;
   const marker = `<circle cx="${bx}" cy="${by}" r="5" class="gb"/><text x="${left ? bx - 9 : bx + 9}" y="${by - 8}" text-anchor="${left ? 'end' : 'start'}" class="gt gtb">Best ${fmt(best.v)}</text>`;
 
-  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Solve times and Ao12">
-    ${grid}${dots}<path d="${line}" class="ga"/>${marker}
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart${animate ? ' anim' : ''}" role="img" aria-label="Solve times and Ao12">
+    ${grid}${dots}<path d="${line}" pathLength="1" class="ga"/>${marker}
     <line id="cl" y1="${pt}" y2="${H - pb}" class="gl cl" style="display:none"/><circle id="cd" r="4" class="gc" style="display:none"/></svg>`;
 
   const svg = el.firstElementChild, cl = svg.querySelector('#cl'), cd = svg.querySelector('#cd');

@@ -6,7 +6,7 @@ import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { createElement, Settings, Box, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
-import { fmt, solveStr, summary } from './stats.js';
+import { val, fmt, solveStr, summary } from './stats.js';
 import { take } from './scramble.js';
 import { cubeNet } from './cube.js';
 import { drawChart } from './chart.js';
@@ -17,6 +17,10 @@ const ic = (node, size = 18) => {
   el.setAttribute('width', size); el.setAttribute('height', size); el.setAttribute('stroke-width', '1.5');
   return el.outerHTML;
 };
+const retrig = (el, c) => {
+  el.classList.remove(c); void el.offsetWidth; el.classList.add(c);
+  el.addEventListener('animationend', () => el.classList.remove(c), { once: true });
+};
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---------- shell ---------- */
@@ -25,26 +29,22 @@ $('#app').innerHTML = `
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
     <button class="ttl" id="bSess" aria-label="Choose session"><span class="ev"><span id="evName"></span>${ic(ChevronDown, 16)}</span><span id="sessName"></span></button>
-    <nav class="tabs panel"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
+    <nav class="tabs panel" data-v="timer"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
     <button class="ibtn panel" id="bEvent" aria-label="Choose puzzle">${ic(Box)}</button>
   </header>
   <div id="vTimer" class="view">
     <section class="scr">
-      <div class="scr-row"><p id="scrText" class="scr-text"></p><div id="net" class="net"></div></div>
-      <div class="scr-tools">
-        <button class="ibtn sm panel" id="bHide" aria-label="Hide scramble">${ic(EyeOff, 16)}</button>
-        <span id="scrNote" class="note"></span>
-        <button class="ibtn sm panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
-      </div>
+      <button class="ibtn sm panel" id="bHide" aria-label="Hide scramble">${ic(EyeOff, 16)}</button>
+      <div class="scr-mid"><p id="scrText" class="scr-text"></p><span id="scrNote" class="note"></span></div>
+      <button class="ibtn sm panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
+      <div id="net" class="net"></div>
     </section>
-    <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
-    <div class="below">
-      <section class="panel card" id="stats"></section>
-      <section class="panel card">
-        <div class="chart-head"><span id="legend" class="legend"></span><div id="rng" class="seg"></div></div>
-        <div id="chart"></div>
-      </section>
+    <aside class="side" id="sideL"></aside>
+    <div class="center">
+      <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
+      <section class="chartbox panel"><span id="legend" class="legend"></span><button id="rngBtn" class="chip" aria-label="Chart range"></button><div id="chart"></div></section>
     </div>
+    <aside class="side" id="sideR"></aside>
   </div>
   <div id="vSolves" class="view" hidden></div>
 </div>
@@ -96,17 +96,16 @@ function toast(msg) {
 /* ---------- scramble ---------- */
 let cur = { text: '', official: true }, tok = 0;
 async function loadScramble() {
-  const my = ++tok, ev = event();
-  $('#scrText').textContent = 'Generating scramble…';
-  $('#scrText').classList.add('loading');
+  const my = ++tok, ev = event(), st = $('#scrText');
+  st.textContent = 'Generating scramble…'; st.classList.add('loading');
   $('#net').innerHTML = ''; $('#scrNote').textContent = '';
   const r = await take(ev);
   if (my !== tok) return;
   cur = r;
-  $('#scrText').classList.remove('loading');
-  $('#scrText').textContent = r.text;
+  st.classList.remove('loading'); st.textContent = r.text;
   $('#net').innerHTML = ev.n === 2 || ev.n === 3 ? cubeNet(ev.n, r.text) : '';
-  $('#scrNote').textContent = r.official ? 'WCA scramble' : 'Offline fallback, not random-state';
+  $('#scrNote').textContent = r.official ? '' : 'Offline fallback, not random-state';
+  retrig(st, 'swap'); retrig($('#net'), 'swap');
 }
 
 /* ---------- data views ---------- */
@@ -115,29 +114,40 @@ function refreshHeader() {
   $('#sessName').textContent = sess().name;
 }
 
+const STAT_L = ['Single', 'Ao5', 'Ao12'], STAT_R = ['Ao50', 'Ao100', 'Mean'];
+function buildStats() {
+  const mk = (k, i) => `<div class="stat panel" style="--i:${i}"><span class="k">${k}</span><b class="v" data-cur="${k}">–</b><span class="b" data-best="${k}">–</span></div>`;
+  $('#sideL').innerHTML = STAT_L.map(mk).join('');
+  $('#sideR').innerHTML = STAT_R.map((k, i) => mk(k, i + 3)).join('');
+}
+function setText(el, txt) {
+  if (el.textContent === txt) return;
+  el.textContent = txt; retrig(el, 'bump');
+}
 function refreshStats() {
   const L = sess().solves, d = dec(), sm = summary(L);
-  const rows = sm.rows.map((r) => `<tr><td>${r.k}</td><td>${fmt(r.cur, d)}</td><td>${fmt(r.best, d)}</td></tr>`).join('');
-  const last5 = L.slice(-5).reverse().map((s) => `<span>${solveStr(s, d)}</span>`).join('');
-  $('#stats').innerHTML = `<table class="stats"><thead><tr><th></th><th>Current</th><th>Best</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="last5"><span class="lbl">Last 5</span>${last5 || '<span>–</span>'}</div>
-    <div class="foot"><span>Mean ${fmt(sm.mean, d)}</span><span>Deviation ${fmt(sm.dev, d)}</span><span>${sm.count} solves</span></div>`;
+  for (const r of sm.rows) {
+    setText($(`[data-cur="${r.k}"]`), fmt(r.cur, d));
+    setText($(`[data-best="${r.k}"]`), 'Best ' + fmt(r.best, d));
+  }
+  setText($('[data-cur="Mean"]'), fmt(sm.mean, d));
+  setText($('[data-best="Mean"]'), `${sm.count} ${sm.count === 1 ? 'solve' : 'solves'}`);
 }
 
 const legendDefault = '<i class="k dot"></i>Single<i class="k ln"></i>Ao12';
-function refreshChart() {
+function refreshChart(animate = false) {
   const r = D.settings.range;
-  $('#rng').innerHTML = [25, 50, 100].map((n) => `<button data-r="${n}" class="${n === r ? 'on' : ''}">${n}</button>`).join('');
+  $('#rngBtn').textContent = 'Last ' + r;
   $('#legend').innerHTML = legendDefault;
   drawChart($('#chart'), sess().solves, r, (p) => {
     $('#legend').innerHTML = p
       ? `#${p.i + 1} <b>${Number.isFinite(p.v) ? fmt(p.v, dec()) : 'DNF'}</b>${p.a != null ? ` · Ao12 <b>${fmt(p.a, dec())}</b>` : ''}`
       : legendDefault;
-  });
+  }, animate);
 }
-$('#rng').onclick = (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  D.settings.range = +b.dataset.r; save(); refreshChart();
+$('#rngBtn').onclick = () => {
+  const o = [25, 50, 100];
+  D.settings.range = o[(o.indexOf(D.settings.range) + 1) % 3]; save(); refreshChart(true);
 };
 
 function refreshData() { refreshHeader(); refreshStats(); refreshChart(); if (S.view === 'solves') renderSolves(); }
@@ -221,9 +231,15 @@ function stop() {
   root.classList.remove('running');
   const s = { t, pen: T.pen, scr: cur.text, ts: Date.now() };
   if (T.splits.length) s.sp = T.splits;
+  let prev = Infinity;
+  for (const x of sess().solves) { const v = val(x); if (v < prev) prev = v; }
+  const first = sess().solves.length === 0;
   sess().solves.push(s); save();
   timeEl.textContent = solveStr(s, dec());
   subEl.textContent = T.pen === -1 ? 'DNF from inspection' : T.pen > 0 ? '+2 from inspection' : '';
+  const isPb = !first && T.pen !== -1 && val(s) < prev;
+  if (isPb) subEl.textContent = 'New best';
+  retrig(timeEl, isPb ? 'pb' : 'pop');
   refreshData(); loadScramble();
 }
 const idleHint = () => (D.settings.inspection > 0 ? 'Hold, release to start inspection' : 'Hold, release to start');
@@ -240,12 +256,14 @@ $('#bHide').onclick = () => {
 /* ---------- solves view ---------- */
 const vS = $('#vSolves');
 function renderSolves() {
-  const top = vS.scrollTop, L = sess().solves, d = dec(), n = S.sel.size;
+  const top = vS.scrollTop, L = sess().solves, d = dec(), n = S.sel.size, sm = summary(L);
+  const sumChips = [['Mean', fmt(sm.mean, d)], ['Deviation', fmt(sm.dev, d)], ['Solves', sm.count], ['Last 5', L.slice(-5).reverse().map((s) => solveStr(s, d)).join('  ') || '–']]
+    .map(([k, v]) => `<div class="stat panel"><span class="k">${k}</span><b class="v">${v}</b></div>`).join('');
   const rows = L.map((s, i) => i).reverse().map((i) => {
     const s = L[i];
     return `<button class="row${S.sel.has(i) ? ' sel' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
   }).join('');
-  vS.innerHTML = `<div class="sol-head"><span class="note">${n ? n + ' selected' : 'Tap a solve for details, hold to select'}</span>
+  vS.innerHTML = `<div class="sum">${sumChips}</div><div class="sol-head"><span class="note">${n ? n + ' selected' : 'Tap a solve for details, hold to select'}</span>
     ${S.selMode ? `<div class="sol-actions"><button class="pill panel" id="selAll">Select all</button><button class="ibtn sm panel" id="selDel" aria-label="Delete selected" ${n ? '' : 'disabled'}>${ic(Trash2, 16)}</button></div>` : ''}</div>
     <div class="list">${rows || '<div class="empty">No solves yet</div>'}</div>`;
   vS.scrollTop = top;
@@ -297,9 +315,12 @@ function openDetail(i) {
 /* ---------- navigation ---------- */
 function showView(v) {
   S.view = v;
-  $('#vTimer').hidden = v !== 'timer'; vS.hidden = v !== 'solves';
+  const a = $('#vTimer'), b = vS;
+  a.hidden = v !== 'timer'; b.hidden = v !== 'solves';
+  $('.tabs').dataset.v = v;
   $('#tTimer').classList.toggle('on', v === 'timer'); $('#tSolves').classList.toggle('on', v === 'solves');
-  if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); } else refreshChart();
+  if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); } else refreshChart(true);
+  retrig(v === 'timer' ? a : b, 'enter');
 }
 $('#tTimer').onclick = () => showView('timer');
 $('#tSolves').onclick = () => showView('solves');
@@ -308,7 +329,7 @@ function switchSession(id) {
   D.current = id; D.last[event().id] = id; save();
   S.sel.clear(); S.selMode = false;
   timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
-  refreshData();
+  refreshData(); refreshChart(true);
 }
 $('#bSess').onclick = () => {
   const list = D.sessions.filter((s) => s.event === D.event);
@@ -448,5 +469,7 @@ applySettings();
 loadBg();
 timeEl.textContent = fmt(0, dec());
 subEl.textContent = idleHint();
+buildStats();
 refreshData();
+refreshChart(true);
 loadScramble();
