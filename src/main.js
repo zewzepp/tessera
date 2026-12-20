@@ -36,19 +36,17 @@ $('#app').innerHTML = `
     <section class="tools">
       <button class="ibtn panel" id="bInsp" aria-label="Toggle inspection" aria-pressed="false"></button>
       <button class="ibtn panel" id="bHint" aria-label="Cross hint" aria-expanded="false" aria-controls="hint">${ic(Lightbulb, 16)}</button>
+      <div class="scr-mid well"><div id="scrText" class="scr-text"></div><span id="scrNote" class="note"></span></div>
+      <button class="ibtn panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
       <div id="hint" class="hint panel" aria-hidden="true">
         <div class="hint-h"><b>Cross hint</b><span class="note" id="hintN"></span></div>
         <div id="hintBody"></div>
       </div>
     </section>
+    <button id="net" class="dc-net panel" aria-label="Enlarge cube"></button>
     <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
-    <section class="scr">
-      <div class="scr-mid well"><div id="scrText" class="scr-text"></div><span id="scrNote" class="note"></span></div>
-      <button class="ibtn panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
-    </section>
     <section class="dock">
       <div class="dc dc-stats panel" id="cStats"></div>
-      <button id="net" class="dc dc-net panel" aria-label="Enlarge cube"></button>
       <div class="dc dc-avg panel" id="cAvg"></div>
     </section>
   </div>
@@ -156,12 +154,13 @@ function renderScramble() {
 async function loadScramble() {
   const my = ++tok, ev = event(), st = $('#scrText');
   st.textContent = 'Generating scramble…'; st.classList.add('loading'); st.style.fontSize = '';
-  $('#net').innerHTML = ''; $('#scrNote').textContent = '';
+  $('#net').classList.add('stale'); $('#scrNote').textContent = '';
   const r = await take(ev);
   if (my !== tok) return;
   cur = r;
   st.classList.remove('loading');
   $('#net').innerHTML = ev.n === 2 || ev.n === 3 ? cubeNet(ev.n, r.text) : '';
+  $('#net').classList.remove('stale');
   $('#scrNote').textContent = r.official ? '' : 'Offline fallback, not random-state';
   renderScramble();
   if (hintOpen) renderHint();

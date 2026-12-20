@@ -66,7 +66,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ibtn.active { color: var(--accent); box-shadow: var(--inset); }
 .sess { height: 40px; max-width: 220px; padding: 0 8px 0 6px; border-radius: 12px; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
 .sess svg { flex: none; color: var(--tx3); width: 14px; height: 14px; }
-.top .ibtn, .scr .ibtn, .tools .ibtn { width: 40px; height: 40px; border-radius: 12px; }
+.top .ibtn, .tools .ibtn { width: 40px; height: 40px; border-radius: 12px; }
 .sess .badge { flex: none; padding: 1px 6px; border-radius: 6px; font: 600 10.5px/16px var(--sans); color: var(--accent); background: rgba(168, 216, 245, 0.12); }
 [data-theme='light'] .sess .badge { background: rgba(31, 95, 147, 0.1); }
 .sess .sname { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -83,8 +83,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .view.enter { animation: enter 0.32s var(--ease); }
 
 #vTimer { position: relative; gap: clamp(8px, 2.4vh, 16px); overflow: visible; }
-.scr { flex: none; display: flex; align-items: center; gap: 8px; transition: opacity 0.25s var(--ease), transform 0.3s var(--ease); }
-.scr-mid { border: 0; flex: 1; min-width: 0; height: 44px; padding: 2px 12px; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; text-align: center; overflow: hidden; }
+.scr-mid { border: 0; flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; text-align: center; overflow: hidden; }
 .scr-text { display: block; min-height: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; font: 400 15px/20px var(--mono); }
 .scr-text::-webkit-scrollbar { display: none; }
 .scr-text.loading { align-items: center; color: var(--tx3); font: 400 13px/20px var(--sans); }
@@ -103,19 +102,20 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ready .time { color: var(--accent); }
 .sub { height: 14px; font-size: 10.5px; line-height: 14px; color: var(--tx3); }
 
-.dock { flex: none; height: 92px; display: flex; gap: 10px; transition: opacity 0.25s var(--ease), transform 0.3s var(--ease); }
-.dc { flex: 1 1 0; height: 100%; min-width: 0; border: 0; border-radius: 14px; padding: 10px 14px; animation: rise 0.5s var(--ease) backwards; }
-.dc-stats { display: flex; flex-direction: column; justify-content: space-between; }
+.dock { flex: none; height: 92px; display: flex; justify-content: space-between; gap: 10px; transition: opacity 0.25s var(--ease), transform 0.3s var(--ease); }
+.dc { flex: none; height: 100%; min-width: 0; border: 0; border-radius: 14px; padding: 10px 14px; animation: rise 0.5s var(--ease) backwards; }
+.dc-stats { width: 148px; display: flex; flex-direction: column; justify-content: space-between; }
 .dc-stats .blk { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; row-gap: 1px; }
 .dc-stats .blk + .blk { padding-top: 5px; border-top: 1px solid var(--line); }
 .k { font: 400 10.5px/16px var(--sans); color: var(--tx3); }
 .dc-stats .v { font: 600 15px/16px var(--sans); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dc-stats .b { grid-column: 1 / -1; font: 400 10.5px/14px var(--sans); font-variant-numeric: tabular-nums; text-align: right; color: var(--tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { padding: 28px 0; text-align: center; font-size: 12px; color: var(--tx3); }
-.dc-net { display: flex; align-items: center; justify-content: center; padding: 8px; animation-delay: 60ms; }
-.dc-net:empty { display: flex; }
-.dc-net svg { display: block; height: 100%; width: auto; max-width: 100%; }
-.dc-avg { display: flex; flex-direction: column; justify-content: space-between; padding: 8px 14px; animation-delay: 120ms; }
+.dc-net { position: absolute; top: 52px; left: 0; z-index: 1; width: 112px; display: flex; align-items: center; justify-content: center; padding: 8px; border: 0; border-radius: 14px; transition: opacity 0.2s var(--ease), transform 0.14s var(--ease), box-shadow 0.18s var(--ease); }
+.dc-net:empty { display: none; }
+.dc-net.stale { opacity: 0.45; }
+.dc-net svg { display: block; width: 100%; height: auto; }
+.dc-avg { width: 104px; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 14px; animation-delay: 120ms; }
 .ar { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; line-height: 14px; color: var(--tx3); }
 .ar b { font: 600 11px/14px var(--sans); color: var(--tx); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ar.sub { padding-top: 2px; border-top: 1px solid var(--line); }
@@ -123,7 +123,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .dock b.bump { animation: bump 0.28s var(--ease); }
 
 /* timer tools + cross hint wipe panel: overlays the workspace so the timer never moves */
-.tools { position: absolute; top: 0; left: 0; z-index: 3; display: flex; gap: 8px; transition: opacity 0.25s var(--ease), transform 0.3s var(--ease); }
+.tools { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 8px; transition: opacity 0.25s var(--ease), transform 0.3s var(--ease); }
 .hint { position: absolute; top: 48px; left: 0; width: min(calc(100vw - 40px), 460px); padding: 10px 14px 12px; border-radius: 14px; background: var(--bg1); clip-path: inset(0 0 100% 0 round 14px); opacity: 0; transform: translateY(-6px); visibility: hidden; pointer-events: none; transition: clip-path 0.4s var(--sheet-ease), opacity 0.2s var(--ease), transform 0.4s var(--sheet-ease), visibility 0s 0.4s; }
 .hint[aria-hidden='false'] { clip-path: inset(0 0 0 0 round 14px); opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 .hint-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; }
@@ -162,7 +162,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .zbox svg { display: block; height: min(62vh, 46vw); width: auto; }
 
 /* focus mode while solving: bars slide away, layout never moves */
-.running .top, .running .scr, .running .tools { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+.running .top, .running .tools, .running .dc-net { opacity: 0; transform: translateY(-10px); pointer-events: none; }
 .running .dock { opacity: 0; transform: translateY(10px); pointer-events: none; }
 .running .time { transform: scale(1.1); }
 
