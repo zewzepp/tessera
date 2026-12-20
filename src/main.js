@@ -1,0 +1,452 @@
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
+import './style.css';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { createElement, Settings, Box, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus } from 'lucide';
+import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
+import { fmt, solveStr, summary } from './stats.js';
+import { take } from './scramble.js';
+import { cubeNet } from './cube.js';
+import { drawChart } from './chart.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const ic = (node, size = 18) => {
+  const el = createElement(node);
+  el.setAttribute('width', size); el.setAttribute('height', size); el.setAttribute('stroke-width', '1.5');
+  return el.outerHTML;
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- shell ---------- */
+$('#app').innerHTML = `
+<div id="root" class="idle">
+  <header class="top">
+    <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
+    <button class="ttl" id="bSess" aria-label="Choose session"><span class="ev"><span id="evName"></span>${ic(ChevronDown, 16)}</span><span id="sessName"></span></button>
+    <nav class="tabs panel"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
+    <button class="ibtn panel" id="bEvent" aria-label="Choose puzzle">${ic(Box)}</button>
+  </header>
+  <div id="vTimer" class="view">
+    <section class="scr">
+      <div class="scr-row"><p id="scrText" class="scr-text"></p><div id="net" class="net"></div></div>
+      <div class="scr-tools">
+        <button class="ibtn sm panel" id="bHide" aria-label="Hide scramble">${ic(EyeOff, 16)}</button>
+        <span id="scrNote" class="note"></span>
+        <button class="ibtn sm panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
+      </div>
+    </section>
+    <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
+    <div class="below">
+      <section class="panel card" id="stats"></section>
+      <section class="panel card">
+        <div class="chart-head"><span id="legend" class="legend"></span><div id="rng" class="seg"></div></div>
+        <div id="chart"></div>
+      </section>
+    </div>
+  </div>
+  <div id="vSolves" class="view" hidden></div>
+</div>
+<div id="host"></div>`;
+
+const root = $('#root'), timeEl = $('#time'), subEl = $('#sub'), pad = $('#pad'), host = $('#host');
+const S = { view: 'timer', sel: new Set(), selMode: false, hidden: false };
+const dec = () => D.settings.decimals;
+
+/* ---------- sheets ---------- */
+let closeT = 0;
+function sheet(title, body, bind) {
+  clearTimeout(closeT);
+  host.innerHTML = `<div class="scrim"></div><div class="sheet" role="dialog" aria-label="${title}">
+    <div class="sheet-h"><h2>${title}</h2><button class="ibtn sm" id="sClose" aria-label="Close">${ic(X)}</button></div>
+    <div class="sheet-b">${body}</div></div>`;
+  $('.scrim', host).onclick = closeSheet;
+  $('#sClose', host).onclick = closeSheet;
+  if (bind) bind(host);
+  requestAnimationFrame(() => host.classList.add('open'));
+}
+function closeSheet() {
+  host.classList.remove('open');
+  closeT = setTimeout(() => { host.innerHTML = ''; }, 220);
+}
+const sheetOpen = () => host.classList.contains('open');
+
+function confirmSheet(title, text, yesLabel, onYes) {
+  sheet(title, `<p class="msg">${text}</p><div class="btns"><button class="btn" id="no">Cancel</button><button class="btn danger" id="yes">${yesLabel}</button></div>`, (h) => {
+    $('#no', h).onclick = closeSheet;
+    $('#yes', h).onclick = () => { closeSheet(); onYes(); };
+  });
+}
+function nameSheet(title, initial, cta, onOk) {
+  sheet(title, `<input class="inp" id="nm" maxlength="24" value="${esc(initial)}" aria-label="Name"><button class="btn primary" id="ok">${cta}</button>`, (h) => {
+    const go = () => { const v = $('#nm', h).value.trim(); if (v) { closeSheet(); onOk(v); } };
+    $('#ok', h).onclick = go;
+    $('#nm', h).addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  });
+}
+let toastT = 0;
+function toast(msg) {
+  let t = $('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.append(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+/* ---------- scramble ---------- */
+let cur = { text: '', official: true }, tok = 0;
+async function loadScramble() {
+  const my = ++tok, ev = event();
+  $('#scrText').textContent = 'Generating scramble…';
+  $('#scrText').classList.add('loading');
+  $('#net').innerHTML = ''; $('#scrNote').textContent = '';
+  const r = await take(ev);
+  if (my !== tok) return;
+  cur = r;
+  $('#scrText').classList.remove('loading');
+  $('#scrText').textContent = r.text;
+  $('#net').innerHTML = ev.n === 2 || ev.n === 3 ? cubeNet(ev.n, r.text) : '';
+  $('#scrNote').textContent = r.official ? 'WCA scramble' : 'Offline fallback, not random-state';
+}
+
+/* ---------- data views ---------- */
+function refreshHeader() {
+  $('#evName').textContent = event().name;
+  $('#sessName').textContent = sess().name;
+}
+
+function refreshStats() {
+  const L = sess().solves, d = dec(), sm = summary(L);
+  const rows = sm.rows.map((r) => `<tr><td>${r.k}</td><td>${fmt(r.cur, d)}</td><td>${fmt(r.best, d)}</td></tr>`).join('');
+  const last5 = L.slice(-5).reverse().map((s) => `<span>${solveStr(s, d)}</span>`).join('');
+  $('#stats').innerHTML = `<table class="stats"><thead><tr><th></th><th>Current</th><th>Best</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="last5"><span class="lbl">Last 5</span>${last5 || '<span>–</span>'}</div>
+    <div class="foot"><span>Mean ${fmt(sm.mean, d)}</span><span>Deviation ${fmt(sm.dev, d)}</span><span>${sm.count} solves</span></div>`;
+}
+
+const legendDefault = '<i class="k dot"></i>Single<i class="k ln"></i>Ao12';
+function refreshChart() {
+  const r = D.settings.range;
+  $('#rng').innerHTML = [25, 50, 100].map((n) => `<button data-r="${n}" class="${n === r ? 'on' : ''}">${n}</button>`).join('');
+  $('#legend').innerHTML = legendDefault;
+  drawChart($('#chart'), sess().solves, r, (p) => {
+    $('#legend').innerHTML = p
+      ? `#${p.i + 1} <b>${Number.isFinite(p.v) ? fmt(p.v, dec()) : 'DNF'}</b>${p.a != null ? ` · Ao12 <b>${fmt(p.a, dec())}</b>` : ''}`
+      : legendDefault;
+  });
+}
+$('#rng').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  D.settings.range = +b.dataset.r; save(); refreshChart();
+};
+
+function refreshData() { refreshHeader(); refreshStats(); refreshChart(); if (S.view === 'solves') renderSolves(); }
+
+/* ---------- timer ---------- */
+const T = { mode: 'idle', touch: 'none', swallow: false, start: 0, insStart: 0, pen: 0, splits: [], raf: 0, ht: 0 };
+
+function down(e) {
+  e.preventDefault();
+  if (T.mode === 'running') {
+    const P = D.settings.phases;
+    if (P > 1 && T.splits.length < P - 1) {
+      T.splits.push(Math.round(performance.now() - T.start));
+      subEl.textContent = `Phase ${T.splits.length + 1} of ${P}`;
+      return;
+    }
+    stop(); T.swallow = true; return;
+  }
+  if (T.touch !== 'none') return;
+  T.touch = 'arming';
+  root.classList.add('arming');
+  const h = D.settings.hold;
+  root.style.setProperty('--hold', h + 'ms');
+  if (h === 0) ready(); else T.ht = setTimeout(ready, h);
+}
+function ready() { T.touch = 'ready'; root.classList.add('ready'); }
+function release(cancel) {
+  if (T.swallow) { T.swallow = false; return; }
+  clearTimeout(T.ht);
+  const was = T.touch;
+  T.touch = 'none';
+  root.classList.remove('arming', 'ready');
+  if (was !== 'ready' || cancel) return;
+  if (T.mode === 'idle' && D.settings.inspection > 0) inspect(); else run();
+}
+pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture?.(e.pointerId); down(e); });
+pad.addEventListener('pointerup', () => release(false));
+pad.addEventListener('pointercancel', () => release(true));
+
+function inspect() {
+  T.mode = 'inspect'; T.insStart = performance.now();
+  root.classList.remove('idle'); root.classList.add('inspecting');
+  const L = D.settings.inspection;
+  const tick = () => {
+    if (T.mode !== 'inspect') return;
+    const el = (performance.now() - T.insStart) / 1000;
+    if (el < L) { timeEl.textContent = Math.ceil(L - el); subEl.textContent = 'Inspection'; }
+    else if (el < L + 2) { timeEl.textContent = '+2'; subEl.textContent = 'Penalty'; }
+    else { timeEl.textContent = 'DNF'; subEl.textContent = 'Penalty'; }
+    T.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+function cancelInspect() {
+  if (T.mode !== 'inspect') return;
+  cancelAnimationFrame(T.raf); T.mode = 'idle'; root.classList.remove('inspecting');
+  timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
+}
+function run() {
+  let pen = 0;
+  if (T.mode === 'inspect') {
+    cancelAnimationFrame(T.raf);
+    const el = (performance.now() - T.insStart) / 1000, L = D.settings.inspection;
+    pen = el > L + 2 ? -1 : el > L ? 2000 : 0;
+  }
+  T.pen = pen; T.splits = []; T.mode = 'running';
+  root.classList.remove('inspecting'); root.classList.add('running');
+  subEl.textContent = D.settings.phases > 1 ? `Phase 1 of ${D.settings.phases}` : '';
+  T.start = performance.now();
+  const loop = () => {
+    const m = D.settings.solving, ms = performance.now() - T.start;
+    timeEl.textContent = m === 'hidden' ? 'Solving' : fmt(ms, m === 'seconds' ? 0 : dec());
+    T.raf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+function stop() {
+  cancelAnimationFrame(T.raf);
+  const t = Math.round(performance.now() - T.start);
+  T.mode = 'idle';
+  root.classList.remove('running');
+  const s = { t, pen: T.pen, scr: cur.text, ts: Date.now() };
+  if (T.splits.length) s.sp = T.splits;
+  sess().solves.push(s); save();
+  timeEl.textContent = solveStr(s, dec());
+  subEl.textContent = T.pen === -1 ? 'DNF from inspection' : T.pen > 0 ? '+2 from inspection' : '';
+  refreshData(); loadScramble();
+}
+const idleHint = () => (D.settings.inspection > 0 ? 'Hold, release to start inspection' : 'Hold, release to start');
+
+$('#bNew').onclick = () => { cancelInspect(); loadScramble(); };
+$('#bHide').onclick = () => {
+  S.hidden = !S.hidden;
+  $('#scrText').classList.toggle('masked', S.hidden);
+  $('#net').classList.toggle('masked', S.hidden);
+  $('#bHide').innerHTML = ic(S.hidden ? Eye : EyeOff, 16);
+  $('#bHide').setAttribute('aria-label', S.hidden ? 'Show scramble' : 'Hide scramble');
+};
+
+/* ---------- solves view ---------- */
+const vS = $('#vSolves');
+function renderSolves() {
+  const top = vS.scrollTop, L = sess().solves, d = dec(), n = S.sel.size;
+  const rows = L.map((s, i) => i).reverse().map((i) => {
+    const s = L[i];
+    return `<button class="row${S.sel.has(i) ? ' sel' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
+  }).join('');
+  vS.innerHTML = `<div class="sol-head"><span class="note">${n ? n + ' selected' : 'Tap a solve for details, hold to select'}</span>
+    ${S.selMode ? `<div class="sol-actions"><button class="pill panel" id="selAll">Select all</button><button class="ibtn sm panel" id="selDel" aria-label="Delete selected" ${n ? '' : 'disabled'}>${ic(Trash2, 16)}</button></div>` : ''}</div>
+    <div class="list">${rows || '<div class="empty">No solves yet</div>'}</div>`;
+  vS.scrollTop = top;
+}
+let lp = 0, lpFired = false;
+vS.addEventListener('pointerdown', (e) => {
+  const r = e.target.closest('.row'); if (!r) return;
+  lpFired = false;
+  lp = setTimeout(() => { lpFired = true; S.selMode = true; S.sel.add(+r.dataset.i); renderSolves(); }, 450);
+});
+['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach((t) => vS.addEventListener(t, () => clearTimeout(lp)));
+vS.addEventListener('click', (e) => {
+  if (e.target.closest('#selAll')) { sess().solves.forEach((_, i) => S.sel.add(i)); renderSolves(); return; }
+  if (e.target.closest('#selDel')) {
+    const n = S.sel.size;
+    confirmSheet('Delete solves', `Delete ${n} selected solve${n > 1 ? 's' : ''}? This cannot be undone.`, 'Delete', () => {
+      sess().solves = sess().solves.filter((_, i) => !S.sel.has(i));
+      S.sel.clear(); S.selMode = false; save(); refreshData();
+    });
+    return;
+  }
+  const r = e.target.closest('.row'); if (!r) return;
+  if (lpFired) { lpFired = false; return; }
+  const i = +r.dataset.i;
+  if (S.selMode) {
+    S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i);
+    if (!S.sel.size) S.selMode = false;
+    renderSolves();
+  } else openDetail(i);
+});
+
+function openDetail(i) {
+  const s = sess().solves[i], d = dec();
+  const phases = s.sp ? [...s.sp, s.t].map((v, k, a) => fmt(v - (k ? a[k - 1] : 0), d)).join(' · ') : '';
+  sheet(`Solve ${i + 1}`, `<div class="big">${solveStr(s, d)}</div>
+    <p class="note">${new Date(s.ts).toLocaleString()}${phases ? `<br>Phases ${phases}` : ''}</p>
+    <p class="scr-mini">${esc(s.scr || '')}</p>
+    <div class="seg wide" id="pen">${[['OK', 0], ['+2', 2000], ['DNF', -1]].map(([l, v]) => `<button data-v="${v}" class="${(s.pen || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="btns"><button class="btn" id="cp">Copy scramble</button><button class="btn danger" id="del">Delete</button></div>`, (h) => {
+    $('#pen', h).onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      s.pen = +b.dataset.v; save(); refreshData(); openDetail(i);
+    };
+    $('#cp', h).onclick = async () => { try { await navigator.clipboard.writeText(s.scr || ''); toast('Scramble copied'); } catch { toast('Copy failed'); } };
+    $('#del', h).onclick = () => { sess().solves.splice(i, 1); save(); closeSheet(); refreshData(); };
+  });
+}
+
+/* ---------- navigation ---------- */
+function showView(v) {
+  S.view = v;
+  $('#vTimer').hidden = v !== 'timer'; vS.hidden = v !== 'solves';
+  $('#tTimer').classList.toggle('on', v === 'timer'); $('#tSolves').classList.toggle('on', v === 'solves');
+  if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); } else refreshChart();
+}
+$('#tTimer').onclick = () => showView('timer');
+$('#tSolves').onclick = () => showView('solves');
+
+function switchSession(id) {
+  D.current = id; D.last[event().id] = id; save();
+  S.sel.clear(); S.selMode = false;
+  timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
+  refreshData();
+}
+$('#bSess').onclick = () => {
+  const list = D.sessions.filter((s) => s.event === D.event);
+  sheet(event().name, `<div class="opts">${list.map((s) => `<button class="opt${s.id === D.current ? ' on' : ''}" data-id="${s.id}"><b>${esc(s.name)}</b><span>${s.solves.length} solves</span></button>`).join('')}</div>
+    <button class="btn" id="add">${ic(Plus, 16)} New session</button>`, (h) => {
+    h.onclick = (e) => { const b = e.target.closest('.opt'); if (b) { closeSheet(); switchSession(b.dataset.id); } };
+    $('#add', h).onclick = () => nameSheet('New session', `Session ${list.length + 1}`, 'Create', (v) => { const s = newSession(D.event, v); save(); switchSession(s.id); });
+  });
+};
+$('#bEvent').onclick = () => {
+  sheet('Puzzle', `<div class="opts">${EVENTS.map((e) => `<button class="opt${e.id === D.event ? ' on' : ''}" data-id="${e.id}"><b>${e.name}</b></button>`).join('')}</div>`, (h) => {
+    h.onclick = (e) => {
+      const b = e.target.closest('.opt'); if (!b) return;
+      closeSheet(); ensureSession(b.dataset.id); cancelInspect();
+      timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint(); refreshData(); loadScramble();
+    };
+  });
+};
+
+/* ---------- settings ---------- */
+const ROWS = [
+  ['Timer'],
+  ['select', 'Hold time', 'hold', [[0, 'Off'], [300, '0.3 s'], [500, '0.5 s'], [1000, '1 s']]],
+  ['select', 'Multiphase', 'phases', [[1, 'Off'], [2, '2 phases'], [3, '3 phases'], [4, '4 phases']]],
+  ['select', 'While solving', 'solving', [['decimals', 'Show decimals'], ['seconds', 'Seconds only'], ['hidden', 'Hide time']]],
+  ['Inspection'],
+  ['select', 'Inspection length', 'inspection', [[0, 'Off'], [5, '5 s'], [10, '10 s'], [15, '15 s (WCA)']]],
+  ['Display'],
+  ['select', 'Decimals', 'decimals', [[3, '3'], [2, '2'], [1, '1']]],
+  ['select', 'Scramble size', 'scrSize', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]],
+  ['Appearance'],
+  ['toggle', 'Dark mode', 'dark'],
+  ['media'],
+  ['select', 'Background dim', 'dim', [[0, '0%'], [15, '15%'], [35, '35%'], [50, '50%'], [65, '65%']]],
+  ['select', 'Background blur', 'blur', [[0, 'Off'], [4, '4 px'], [8, '8 px'], [16, '16 px']]],
+  ['General'],
+  ['toggle', 'Keep screen on', 'keepOn'],
+];
+let bgName = '';
+function settingsBody() {
+  const st = D.settings;
+  const rows = ROWS.map((r) => {
+    if (r.length === 1) return `<h3 class="sec"><i></i>${r[0]}</h3>`;
+    if (r[0] === 'select') return `<label class="srow panel"><span>${r[1]}</span><select data-k="${r[2]}">${r[3].map(([v, l]) => `<option value="${v}"${String(st[r[2]]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    if (r[0] === 'toggle') return `<div class="srow panel"><span>${r[1]}</span><button class="sw" role="switch" data-t="${r[2]}" aria-checked="${!!st[r[2]]}" aria-label="${r[1]}"></button></div>`;
+    return `<div class="srow col panel"><span>Background image / video</span><span class="note" id="bgn">${esc(bgName || 'None')}</span>
+      <div class="btns"><button class="btn" id="bgPick">Choose</button><button class="btn" id="bgRm"${bgName ? '' : ' disabled'}>Remove</button></div>
+      <input type="file" id="bgFile" accept="image/*,video/*" hidden></div>`;
+  }).join('');
+  return rows + `<div class="grid2"><button class="btn" id="aCopy">Copy times</button><button class="btn" id="aRen">Rename session</button><button class="btn" id="aClr">Clear session</button><button class="btn danger" id="aDel">Delete session</button></div>`;
+}
+$('#bSet').onclick = async () => {
+  try { const b = await kvGet('bg'); bgName = b ? b.name : ''; } catch { bgName = ''; }
+  sheet('Settings', settingsBody(), (h) => {
+    h.onchange = (e) => {
+      const k = e.target.dataset.k; if (!k) return;
+      const opt = ROWS.find((r) => r[2] === k)[3].find(([v]) => String(v) === e.target.value);
+      D.settings[k] = opt[0]; save(); applySettings();
+      if (k === 'decimals') refreshData();
+      if (k === 'inspection') subEl.textContent = idleHint();
+    };
+    h.onclick = (e) => {
+      const sw = e.target.closest('.sw');
+      if (sw) { const k = sw.dataset.t; D.settings[k] = !D.settings[k]; sw.setAttribute('aria-checked', D.settings[k]); save(); applySettings(); }
+    };
+    $('#bgPick', h).onclick = () => $('#bgFile', h).click();
+    $('#bgFile', h).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { await kvSet('bg', { blob: f, type: f.type, name: f.name }); bgName = f.name; await loadBg(); $('#bgn', h).textContent = f.name; $('#bgRm', h).disabled = false; }
+      catch { toast('Could not save file'); }
+    };
+    $('#bgRm', h).onclick = async () => { await kvDel('bg'); bgName = ''; await loadBg(); $('#bgn', h).textContent = 'None'; $('#bgRm', h).disabled = true; };
+    $('#aCopy', h).onclick = async () => {
+      const txt = sess().solves.map((s, i) => `${i + 1}. ${solveStr(s, dec())}`).join('\n');
+      try { await navigator.clipboard.writeText(txt); toast('Times copied'); } catch { toast('Copy failed'); }
+    };
+    $('#aRen', h).onclick = () => nameSheet('Rename session', sess().name, 'Save', (v) => { sess().name = v; save(); refreshHeader(); });
+    $('#aClr', h).onclick = () => confirmSheet('Clear session', 'Delete every solve in this session?', 'Clear', () => { sess().solves = []; save(); refreshData(); });
+    $('#aDel', h).onclick = () => confirmSheet('Delete session', 'Delete this session and all its solves?', 'Delete', () => {
+      D.sessions = D.sessions.filter((s) => s.id !== D.current);
+      delete D.last[D.event]; ensureSession(D.event); refreshData();
+    });
+  });
+};
+
+function applySettings() {
+  const st = D.settings, r = document.documentElement;
+  r.dataset.theme = st.dark ? 'dark' : 'light';
+  root.dataset.scr = st.scrSize;
+  r.style.setProperty('--dim', st.dim / 100);
+  r.style.setProperty('--bgblur', st.blur + 'px');
+  wake();
+  if (Capacitor.isNativePlatform()) {
+    StatusBar.setStyle({ style: st.dark ? Style.Dark : Style.Light }).catch(() => {});
+    if (Capacitor.getPlatform() === 'android') StatusBar.setBackgroundColor({ color: st.dark ? '#0a0e17' : '#eef3f8' }).catch(() => {});
+  }
+}
+
+let bgUrl = '';
+async function loadBg() {
+  const el = $('#bg');
+  if (bgUrl) URL.revokeObjectURL(bgUrl);
+  bgUrl = ''; el.innerHTML = '';
+  let b = null;
+  try { b = await kvGet('bg'); } catch {}
+  if (!b) return;
+  bgUrl = URL.createObjectURL(b.blob);
+  el.innerHTML = (b.type || '').startsWith('video')
+    ? `<video src="${bgUrl}" autoplay muted loop playsinline></video><div class="dim"></div>`
+    : `<img src="${bgUrl}" alt=""><div class="dim"></div>`;
+}
+
+let wl = null;
+async function wake() {
+  try {
+    if (D.settings.keepOn && navigator.wakeLock && !wl) {
+      wl = await navigator.wakeLock.request('screen');
+      wl.addEventListener('release', () => { wl = null; });
+    } else if (!D.settings.keepOn && wl) { await wl.release(); wl = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); else saveNow(); });
+
+App.addListener('backButton', () => {
+  if (sheetOpen()) closeSheet();
+  else if (S.selMode) { S.sel.clear(); S.selMode = false; renderSolves(); }
+  else if (S.view === 'solves') showView('timer');
+  else App.exitApp();
+}).catch(() => {});
+
+let rz=0;
+window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='timer')refreshChart();},150);});
+
+/* ---------- boot ---------- */
+ensureSession(D.event);
+applySettings();
+loadBg();
+timeEl.textContent = fmt(0, dec());
+subEl.textContent = idleHint();
+refreshData();
+loadScramble();
