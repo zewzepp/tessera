@@ -132,38 +132,21 @@ function toast(msg) {
 
 /* ---------- scramble ---------- */
 let cur = { text: '', official: true }, tok = 0;
-const MAXF = { s: 16, m: 22, l: 28 };
+const MAXF = { s: 13, m: 15, l: 18 };
 // split moves into n rows with equal move counts so every row spans the panel evenly
-const balance = (t, n) => {
-  const base = Math.floor(t.length / n), extra = t.length % n, out = [];
-  let i = 0;
-  for (let r = 0; r < n; r++) { const k = base + (r < extra ? 1 : 0); out.push(t.slice(i, i + k)); i += k; }
-  return out;
-};
 const moveHtml = (m) => { const x = /^(.*?)(2|')?$/.exec(m); return `<span class="mv">${x[1]}${x[2] ? `<i>${x[2]}</i>` : ''}</span>`; };
 function renderScramble() {
   const st = $('#scrText'), box = $('.scr-mid');
   if (!cur.text || st.classList.contains('loading')) return;
   const cs = getComputedStyle(box), toks = cur.text.split(/\s+/).filter(Boolean);
   const W = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
-  const H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2 - $('#scrNote').offsetHeight;
   if (W <= 0) return;
-  const width = (r, f) => r.reduce((w, t) => w + t.length * f * 0.6, 0) + (r.length - 1) * f * 0.9;
-  let f = MAXF[D.settings.scrSize] || 22, rows = [toks];
-  for (; f >= 11; f--) {
-    let n = 1;
-    while (n <= toks.length) {
-      rows = balance(toks, n);
-      if (rows.every((r) => width(r, f) <= W)) break;
-      n++;
-    }
-    if (n * f * 1.4 <= H) break;
-  }
-  st.style.fontSize = f + 'px';
-  st.innerHTML = rows.map((r) => {
-    const gap = r.length > 1 ? Math.min((W - r.reduce((w, t) => w + t.length * f * 0.6, 0)) / (r.length - 1), f * 2.6) : 0;
-    return `<div class="sl" style="gap:${gap.toFixed(1)}px">${r.map(moveHtml).join('')}</div>`;
-  }).join('');
+  const need = (f) => toks.reduce((w, t) => w + t.length * f * 0.6, 0) + (toks.length - 1) * f * 0.9;
+  let f = MAXF[D.settings.scrSize] || 15;
+  while (f > 11 && need(f) > W) f--;
+  const gap = toks.length > 1 ? Math.min(Math.max((W - need(f) + (toks.length - 1) * f * 0.9) / (toks.length - 1), f * 0.9), f * 2.6) : 0;
+  st.style.fontSize = f + 'px'; st.style.lineHeight = Math.round(f * 1.4) + 'px';
+  st.innerHTML = `<div class="sl" style="gap:${gap.toFixed(1)}px">${toks.map(moveHtml).join('')}</div>`;
   st.setAttribute('aria-label', cur.text);
 }
 async function loadScramble() {
