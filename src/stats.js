@@ -25,6 +25,12 @@ export function ao(L, n) {
   return aoOf(L.slice(-n).map(val), n);
 }
 
+// Sub N from the trimmed average of the last 10 solves: 11.4 s -> Sub 12
+export function subOf(L) {
+  const a = ao(L, 10);
+  return a == null || a === Infinity ? null : Math.floor(a / 1000) + 1;
+}
+
 export function bestAo(L, n) {
   if (L.length < n) return null;
   const v = L.map(val);

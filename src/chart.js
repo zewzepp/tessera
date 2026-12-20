@@ -3,7 +3,7 @@ import { val, fmt, ao } from './stats.js';
 const tick = (v) => fmt(Math.round(v / 100) * 100, 1);
 
 export function drawChart(el, L, range, onRead, animate = false) {
-  const W = el.clientWidth || 320, H = 72, pl = 40, pr = 8, pt = 8, pb = 8;
+  const W = el.clientWidth || 320, H = Math.max(56, el.clientHeight || 72), pl = 40, pr = 8, pt = 26, pb = 8;
   const start = Math.max(0, L.length - range);
   const pts = [];
   for (let i = start; i < L.length; i++) {

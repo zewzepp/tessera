@@ -53,3 +53,12 @@ test('U moves F top row onto L', () => {
 test('four quarter turns of every face is identity', () => {
   for (const f of 'URFDLB') assert.equal(solved(3, applyScramble(3, `${f} ${f} ${f} ${f}`)), true);
 });
+
+test('subOf uses trimmed average of last 10', async () => {
+  const { subOf } = await import('../src/stats.js');
+  assert.equal(subOf(S(11, 11, 11, 11, 11)), null);
+  assert.equal(subOf(S(11.4, 11.4, 11.4, 11.4, 11.4, 11.4, 11.4, 11.4, 11.4, 11.4)), 12);
+  assert.equal(subOf(S(12, 12, 12, 12, 12, 12, 12, 12, 12, 12)), 13);
+  assert.equal(subOf([...S(11, 11, 11, 11, 11, 11, 11, 11, 11), dnf]), 12);
+  assert.equal(subOf([...S(11, 11, 11, 11, 11, 11, 11, 11), dnf, dnf]), null);
+});
