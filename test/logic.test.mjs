@@ -70,8 +70,24 @@ test('cube net has 54 stickers and gaps between faces', async () => {
   assert.match(svg, /viewBox="0 0 96 71\.63"/);
 });
 
-test('chart ticks are round values', async () => {
-  const { ticks } = await import('../src/chart.js');
-  assert.deepEqual(ticks(0, 600), { out: [0, 200, 400, 600], d: 1 });
-  assert.deepEqual(ticks(9000, 15400), { out: [10000, 12500, 15000], d: 1 });
+test('cross solver puts the four D edges home, and the D-layer edges are fully solved', async () => {
+  const { solveCross } = await import('../src/cross.js');
+  const { solvedStickers, turn } = await import('../src/cube.js');
+  const scr = "R' F2 U B D2 L R2 U' F' D B2 L2 U2 R F D' L' B R2 U";
+  const sol = solveCross(scr);
+  assert.ok(sol.length > 0 && sol.length <= 8);
+  const st = solvedStickers(3);
+  for (const t of [...scr.split(' '), ...sol]) assert.ok(turn(st, 3, t));
+  const home = new Set(['0,-2,2', '2,-2,0', '0,-2,-2', '-2,-2,0']);
+  // every sticker on a D-layer edge must sit where its own colour belongs
+  const faceColour = { '0,-1,0': 'D', '0,0,1': 'F', '1,0,0': 'R', '0,0,-1': 'B', '-1,0,0': 'L' };
+  const edgeStickers = st.filter((s) => home.has(s.p.join()));
+  assert.equal(edgeStickers.length, 8);
+  for (const s of edgeStickers) assert.equal(faceColour[s.nm.join()], s.c);
+});
+
+test('cross solver rejects scrambles it cannot read and handles solved cross', async () => {
+  const { solveCross } = await import('../src/cross.js');
+  assert.equal(solveCross('R Uw F'), null);
+  assert.deepEqual(solveCross('U U2 U'), []);
 });

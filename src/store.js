@@ -18,7 +18,7 @@ export const EVENTS = [
 
 const DEF = {
   hold: 300, phases: 1, solving: 'decimals', inspection: 0, decimals: 3, scrSize: 'm',
-  dark: true, dim: 35, blur: 0, keepOn: true, range: 50, inspLast: 15,
+  dark: true, dim: 35, blur: 0, keepOn: true, inspLast: 15,
 };
 
 function load() {
