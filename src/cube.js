@@ -22,7 +22,19 @@ export function solvedStickers(n) {
 }
 
 const MOVE = /^([URFDLB])(2|')?$/;
+export const MOVE_RE = MOVE;
 export const isMove = (tok) => MOVE.test(tok);
+export const invert = (tok) => (tok.endsWith("'") ? tok[0] : tok.endsWith('2') ? tok : tok + "'");
+
+// Every face shows a single colour (whole-cube orientation doesn't matter).
+export function isSolved(st) {
+  const seen = {};
+  for (const s of st) {
+    const f = Object.keys(FACES).find((k) => FACES[k].every((v, i) => v === s.nm[i]));
+    if ((seen[f] ??= s.c) !== s.c) return false;
+  }
+  return true;
+}
 
 // Apply one face turn to a sticker list in place. Returns false for tokens it can't apply.
 export function turn(st, n, tok) {

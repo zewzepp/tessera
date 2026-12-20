@@ -8,9 +8,10 @@ import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
 import { val, fmt, solveStr, summary, subOf } from './stats.js';
 import { take } from './scramble.js';
-import { cubeNet, isMove } from './cube.js';
+import { cubeNet, isMove, invert, isSolved, applyScramble, turn } from './cube.js';
 import { solveCross } from './cross.js';
 import { createPlayer } from './viewer.js';
+import { brightness } from './tone.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const ic = (node, size = 18) => {
@@ -38,10 +39,7 @@ $('#app').innerHTML = `
       <button class="ibtn panel" id="bHint" aria-label="Cross hint" aria-expanded="false" aria-controls="hint">${ic(Lightbulb, 16)}</button>
       <div class="scr-mid well"><div id="scrText" class="scr-text"></div><span id="scrNote" class="note"></span></div>
       <button class="ibtn panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
-      <div id="hint" class="hint panel" aria-hidden="true">
-        <div class="hint-h"><b>Cross hint</b><span class="note" id="hintN"></span></div>
-        <div id="hintBody"></div>
-      </div>
+      <div id="hint" class="hint" aria-hidden="true"><div id="hintBody"></div></div>
     </section>
     <button id="net" class="dc-net panel" aria-label="Enlarge cube"></button>
     <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
@@ -308,17 +306,18 @@ $('#bInsp').onclick = () => {
 const hintEl = $('#hint'), bHint = $('#bHint');
 let hintOpen = false, hintPl = null;
 function renderHint() {
-  const body = $('#hintBody'), note = $('#hintN');
+  const body = $('#hintBody');
   hintPl?.destroy(); hintPl = null;
-  if (!cur.text || $('#scrText').classList.contains('loading')) { note.textContent = ''; body.innerHTML = '<p class="note">Waiting for the scramble</p>'; return; }
+  if (!cur.text || $('#scrText').classList.contains('loading')) { body.innerHTML = '<p class="note">Waiting for the scramble</p>'; return; }
   const sol = event().n === 3 ? solveCross(cur.text) : null;
-  if (!sol) { note.textContent = ''; body.innerHTML = '<p class="note">Cross hints need a 3×3 scramble made of plain face turns.</p>'; return; }
-  note.textContent = sol.length ? `${sol.length} ${sol.length === 1 ? 'move' : 'moves'}, cross on D` : 'Cross already solved';
-  hintPl = createPlayer(body, { n: 3, base: cur.text.trim().split(/\s+/), steps: sol.map((tok) => ({ tok, kind: 'sol' })), dim: true });
+  if (!sol) { body.innerHTML = '<p class="note">Cross hints need a 3×3 scramble made of plain face turns.</p>'; return; }
+  const head = sol.length ? `Cross hint · ${sol.length} ${sol.length === 1 ? 'move' : 'moves'} on D` : 'Cross already solved';
+  hintPl = createPlayer(body, { n: 3, base: cur.text.trim().split(/\s+/), steps: sol.map((tok) => ({ tok, kind: 'sol' })), dim: true, head });
 }
 bHint.onclick = () => {
   hintOpen = !hintOpen;
   hintEl.setAttribute('aria-hidden', !hintOpen); bHint.setAttribute('aria-expanded', hintOpen); bHint.classList.toggle('active', hintOpen);
+  root.classList.toggle('hinting', hintOpen);
   if (hintOpen) renderHint();
   else setTimeout(() => { if (!hintOpen) { hintPl?.destroy(); hintPl = null; } }, 400);
 };
@@ -438,10 +437,18 @@ function openAnalysis(i) {
     const rec = $('#rec', h);
     const build = () => {
       const w = words(rec.value), ok = w.filter(isMove), bad = w.filter((x) => !isMove(x));
-      $('#recN', h).textContent = bad.length ? `Skipped ${bad.join(' ')}. Only face turns (U R F D L B, ' and 2) are supported.` : '';
-      return [...scr.map((tok) => ({ tok, kind: 'scr' })), ...ok.map((tok) => ({ tok, kind: 'sol' }))];
+      // starts on the scrambled cube; plays the typed solution, or the scramble undone when none is typed
+      const moves = ok.length ? ok : [...scr].reverse().map(invert);
+      const end = applyScramble(n, s.scr);
+      moves.forEach((t) => turn(end, n, t));
+      $('#recN', h).textContent = [
+        bad.length && `Skipped ${bad.join(' ')}. Only face turns (U R F D L B, ' and 2) are supported.`,
+        !ok.length && 'No solution entered, so this undoes the scramble.',
+        ok.length && !isSolved(end) && 'This solution leaves the cube unsolved.',
+      ].filter(Boolean).join(' ');
+      return moves.map((tok) => ({ tok, kind: 'sol' }));
     };
-    const pl = createPlayer($('#plHost', h), { n, steps: build() });
+    const pl = createPlayer($('#plHost', h), { n, base: scr, steps: build() });
     rec.addEventListener('input', () => { s.rec = rec.value.trim(); save(); pl.set(build(), true); });
     $('#back', h).onclick = () => { pl.destroy(); openDetail(i); };
   }, 'dlg');
@@ -584,11 +591,39 @@ function applySettings() {
   r.dataset.theme = st.dark ? 'dark' : 'light';
   r.style.setProperty('--dim', st.dim / 100);
   r.style.setProperty('--bgblur', st.blur + 'px');
+  applyTone();
   wake();
   if (Capacitor.isNativePlatform()) {
     StatusBar.setStyle({ style: st.dark ? Style.Dark : Style.Light }).catch(() => {});
     if (Capacitor.getPlatform() === 'android') StatusBar.setBackgroundColor({ color: st.dark ? '#0a0e17' : '#eef3f8' }).catch(() => {});
   }
+}
+
+/* UI text follows the background: light text on dark backdrops, dark on bright ones (with hysteresis so video doesn't flicker) */
+let bright = null, tone = 'light', toneT = 0;
+function applyTone() {
+  const st = D.settings;
+  if (bright == null) tone = st.dark ? 'light' : 'dark';
+  else {
+    const dim = st.dim / 100, eff = bright * (1 - dim) + 0.04 * dim;
+    tone = eff > (tone === 'dark' ? 0.42 : 0.52) ? 'dark' : 'light';
+  }
+  root.dataset.text = tone;
+}
+function watchBg() {
+  clearInterval(toneT); toneT = 0; bright = null;
+  const el = $('#bg video, #bg img');
+  if (el) {
+    const read = () => {
+      const b = brightness(el);
+      if (b != null) { bright = bright == null ? b : bright * 0.5 + b * 0.5; applyTone(); }
+    };
+    if (el.tagName === 'VIDEO') toneT = setInterval(() => { if (!document.hidden) read(); }, 400);
+    el.addEventListener('load', read, { once: true });
+    el.addEventListener('loadeddata', read, { once: true });
+    read();
+  }
+  applyTone();
 }
 
 let bgUrl = '';
@@ -600,11 +635,12 @@ async function loadBg() {
   try { b = await kvGet('bg'); } catch {}
   bgName = b ? b.name : '';
   document.documentElement.classList.toggle('has-bg', !!b);
-  if (!b) return;
+  if (!b) return watchBg();
   bgUrl = URL.createObjectURL(b.blob);
   el.innerHTML = (b.type || '').startsWith('video')
     ? `<video src="${bgUrl}" autoplay muted loop playsinline></video><div class="dim"></div>`
     : `<img src="${bgUrl}" alt=""><div class="dim"></div>`;
+  watchBg();
 }
 
 let wl = null;

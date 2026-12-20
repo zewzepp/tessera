@@ -91,3 +91,15 @@ test('cross solver rejects scrambles it cannot read and handles solved cross', a
   assert.equal(solveCross('R Uw F'), null);
   assert.deepEqual(solveCross('U U2 U'), []);
 });
+
+test('undoing a scramble with invert() restores the cube, isSolved tells', async () => {
+  const { invert, isSolved, applyScramble, turn } = await import('../src/cube.js');
+  assert.deepEqual(["R", "U'", 'F2'].map(invert), ["R'", 'U', 'F2']);
+  for (const n of [2, 3]) {
+    const scr = n === 2 ? "R U2 F' R2 U' F R".split(' ') : "R' F2 U B D2 L R2 U'".split(' ');
+    const st = applyScramble(n, scr.join(' '));
+    assert.equal(isSolved(st), false);
+    [...scr].reverse().map(invert).forEach((t) => turn(st, n, t));
+    assert.equal(isSolved(st), true);
+  }
+});

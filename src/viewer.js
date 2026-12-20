@@ -1,6 +1,7 @@
-// Step-through cube player: net + move chips + transport controls. Used by cross hint and scramble analysis.
+// Step-through cube player: interactive 3D cube + move chips + transport controls. Used by cross hint and scramble analysis.
 import { createElement, SkipBack, ChevronLeft, ChevronRight, Play, Pause } from 'lucide';
-import { COLORS, solvedStickers, turn, slotOf, netCell, netH } from './cube.js';
+import { solvedStickers, turn, invert } from './cube.js';
+import { createCube3D } from './cube3d.js';
 
 const CROSS_POS = new Set(['0,-2,2', '2,-2,0', '0,-2,-2', '-2,-2,0', '0,-2,0']);
 const ic = (node) => {
@@ -12,14 +13,14 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 /**
  * opts: n, base (tokens applied silently first), steps ([{tok, kind: 'scr'|'sol'}]),
- *       dim (true: fade everything except the D cross pieces)
- * returns { set(steps), destroy() }
+ *       dim (true: fade everything except the D cross pieces), head (small title above the moves)
+ * returns { set(steps, keep), destroy() }
  */
-export function createPlayer(host, { n, base = [], steps = [], dim = false }) {
-  const cell = netCell(n);
+export function createPlayer(host, { n, base = [], steps = [], dim = false, head = '' }) {
   host.innerHTML = `<div class="pl">
     <div class="pl-net"></div>
     <div class="pl-side">
+      ${head ? `<div class="pl-head">${esc(head)}</div>` : ''}
       <div class="pl-seq" role="list"></div>
       <div class="pl-ctl">
         <button class="ibtn sm" data-a="reset" aria-label="Reset">${ic(SkipBack)}</button>
@@ -29,19 +30,8 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false }) {
         <span class="pl-pos"></span>
       </div>
     </div></div>`;
-  const netEl = host.querySelector('.pl-net'), seq = host.querySelector('.pl-seq'),
-    pos = host.querySelector('.pl-pos'), playBtn = host.querySelector('[data-a="play"]');
-
-  // one rect per net slot, so colours change in place and can fade
-  const rects = new Map();
-  let svg = `<svg viewBox="0 0 96 ${netH(n).toFixed(2)}" role="img" aria-label="Cube state">`;
-  for (const s of solvedStickers(n)) {
-    const { key, x, y } = slotOf(s, n);
-    rects.set(key, null);
-    svg += `<rect data-k="${key}" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${(cell - 0.8).toFixed(2)}" height="${(cell - 0.8).toFixed(2)}" rx="1"/>`;
-  }
-  netEl.innerHTML = svg + '</svg>';
-  netEl.querySelectorAll('rect').forEach((r) => rects.set(r.dataset.k, r));
+  const seq = host.querySelector('.pl-seq'), pos = host.querySelector('.pl-pos'), playBtn = host.querySelector('[data-a="play"]');
+  const cube = createCube3D(host.querySelector('.pl-net'), { n, dim, pitch: dim ? -0.5 : 0.5 });
 
   let k = 0, timer = 0, list = steps;
   const stateAt = (i) => {
@@ -52,13 +42,8 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false }) {
     return st;
   };
   const stop = () => { clearInterval(timer); timer = 0; playBtn.innerHTML = ic(Play); playBtn.setAttribute('aria-label', 'Play'); };
-  function draw() {
+  function ui() {
     if (k >= list.length && timer) stop();
-    for (const s of stateAt(k)) {
-      const r = rects.get(slotOf(s, n).key);
-      r.setAttribute('fill', COLORS[s.c]);
-      r.style.opacity = dim && !s.hl ? 0.22 : 1;
-    }
     seq.querySelectorAll('.mvc').forEach((c, i) => {
       c.classList.toggle('now', i === k - 1);
       c.classList.toggle('done', i < k - 1);
@@ -70,32 +55,39 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false }) {
     host.querySelector('[data-a="prev"]').disabled = host.querySelector('[data-a="reset"]').disabled = k === 0;
     host.querySelector('[data-a="next"]').disabled = playBtn.disabled = k >= list.length && !timer;
   }
+  // move to step i; single steps animate the turn, jumps snap
+  function go(i, animate = false) {
+    const from = k;
+    k = i;
+    if (animate && Math.abs(i - from) === 1) cube.turn(stateAt(from), i > from ? list[from].tok : invert(list[i].tok));
+    else cube.set(stateAt(i));
+    ui();
+  }
   function set(next, keep = false) {
     stop(); list = next;
-    k = keep ? Math.min(k, list.length) : 0;
     seq.innerHTML = list.map((s, i) => `<button class="mvc ${s.kind}" data-i="${i}" role="listitem">${esc(s.tok)}</button>`).join('')
       || '<span class="note">No moves</span>';
-    draw();
+    go(keep ? Math.min(k, list.length) : 0);
   }
   host.addEventListener('click', (e) => {
     const c = e.target.closest('.mvc');
-    if (c) { stop(); k = +c.dataset.i + 1; return draw(); }
+    if (c) { stop(); return go(+c.dataset.i + 1); }
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (!a) return;
-    if (a === 'reset') { stop(); k = 0; }
-    else if (a === 'prev') { stop(); k = Math.max(0, k - 1); }
-    else if (a === 'next') { stop(); k = Math.min(list.length, k + 1); }
-    else if (timer) stop();
+    if (a === 'reset') { stop(); go(0); }
+    else if (a === 'prev') { stop(); go(Math.max(0, k - 1), true); }
+    else if (a === 'next') { stop(); go(Math.min(list.length, k + 1), true); }
+    else if (timer) { stop(); ui(); }
     else {
-      if (k >= list.length) k = 0;
+      if (k >= list.length) go(0);
       playBtn.innerHTML = ic(Pause); playBtn.setAttribute('aria-label', 'Pause');
+      go(k + 1, true);
       timer = setInterval(() => {
         if (!host.isConnected) return stop();
-        k++; draw();
+        go(k + 1, true);
       }, 520);
     }
-    draw();
   });
   set(steps);
-  return { set, destroy: stop };
+  return { set, destroy() { stop(); cube.destroy(); } };
 }
