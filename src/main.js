@@ -64,7 +64,7 @@ function sheet(title, body, bind, kind = '') {
   clearTimeout(closeT); closeMenu();
   host.classList.remove('open');
   host.innerHTML = `<div class="scrim"></div><div class="sheet ${kind}" role="dialog" aria-label="${title}">
-    <div class="sheet-h"><h2>${title}</h2><button class="ibtn sm" id="sClose" aria-label="Close">${ic(X)}</button></div>
+    ${kind.includes('bare') ? `<button class="ibtn sm sheet-x" id="sClose" aria-label="Close">${ic(X)}</button>` : `<div class="sheet-h"><h2>${title}</h2><button class="ibtn sm" id="sClose" aria-label="Close">${ic(X)}</button></div>`}
     <div class="sheet-b">${body}</div></div>`;
   $('.scrim', host).onclick = closeSheet;
   $('#sClose', host).onclick = closeSheet;
@@ -480,7 +480,7 @@ function newSessionDialog() {
       } else if (e.target.closest('#ok')) go();
     };
     nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  }, 'dlg');
+  }, 'dlg bare');
 }
 $('#bSess').onclick = () => {
   sheet('Sessions', sessionsBody(), (h) => {
