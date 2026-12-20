@@ -28,26 +28,30 @@ $('#app').innerHTML = `
 <div id="root" class="idle">
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
-    <button class="ttl" id="bSess" aria-label="Choose puzzle and session"><span class="ev"><span id="evName"></span>${ic(ChevronDown, 16)}</span><span id="sessName"></span></button>
+    <button class="sess panel" id="bSess" aria-label="Choose session"><span class="badge" id="evName"></span><span id="sessName" class="sname"></span>${ic(ChevronDown, 16)}</button>
     <nav class="tabs well" data-v="timer"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="scr">
       <button class="ibtn panel" id="bInsp" aria-label="Toggle inspection" aria-pressed="false"></button>
-      <div class="scr-mid well"><p id="scrText" class="scr-text"></p><span id="scrNote" class="note"></span></div>
+      <div class="scr-mid well"><div id="scrText" class="scr-text"></div><span id="scrNote" class="note"></span></div>
       <button class="ibtn panel" id="bNew" aria-label="New scramble">${ic(RefreshCw, 16)}</button>
     </section>
     <div id="pad" class="pad"><div id="time" class="time">0.000</div><div id="holdbar" class="holdbar"></div><div id="sub" class="sub"></div></div>
-    <section class="bot">
-      <div class="statsL" id="sideL"></div>
-      <section class="chartbox well"><span id="legend" class="legend"></span><button id="rngBtn" class="chip" aria-label="Chart range"></button><div id="chart"></div></section>
-      <button id="net" class="net panel" aria-label="Enlarge cube"></button>
-      <aside class="statsR" id="sideR"></aside>
+    <section class="dock">
+      <div class="dc dc-stats panel" id="cStats"></div>
+      <div class="dc dc-graph panel">
+        <div class="ch-head"><span id="legend" class="legend"></span><button id="rngBtn" class="chip" aria-label="Chart range"></button></div>
+        <div id="chart"></div>
+      </div>
+      <button id="net" class="dc dc-net panel" aria-label="Enlarge cube"></button>
+      <div class="dc dc-avg panel" id="cAvg"></div>
     </section>
   </div>
   <div id="vSolves" class="view" hidden></div>
 </div>
 <div id="host"></div>
+<div id="menu"></div>
 <div id="zoom"></div>`;
 
 const root = $('#root'), timeEl = $('#time'), subEl = $('#sub'), pad = $('#pad'), host = $('#host');
@@ -56,17 +60,20 @@ const dec = () => D.settings.decimals;
 
 /* ---------- sheets ---------- */
 let closeT = 0;
-function sheet(title, body, bind) {
-  clearTimeout(closeT);
-  host.innerHTML = `<div class="scrim"></div><div class="sheet" role="dialog" aria-label="${title}">
+function sheet(title, body, bind, kind = '') {
+  clearTimeout(closeT); closeMenu();
+  host.classList.remove('open');
+  host.innerHTML = `<div class="scrim"></div><div class="sheet ${kind}" role="dialog" aria-label="${title}">
     <div class="sheet-h"><h2>${title}</h2><button class="ibtn sm" id="sClose" aria-label="Close">${ic(X)}</button></div>
     <div class="sheet-b">${body}</div></div>`;
   $('.scrim', host).onclick = closeSheet;
   $('#sClose', host).onclick = closeSheet;
+  void host.offsetWidth;
   requestAnimationFrame(() => host.classList.add('open'));
   if (bind) bind(host);
 }
 function closeSheet() {
+  closeMenu();
   host.classList.remove('open');
   closeT = setTimeout(() => { host.innerHTML = ''; }, 220);
 }
@@ -85,6 +92,36 @@ function nameSheet(title, initial, cta, onOk) {
     $('#nm', h).addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
 }
+/* ---------- dropdown ---------- */
+const menuEl = $('#menu');
+let menuFor = null, menuT = 0;
+function closeMenu() {
+  if (!menuFor) return;
+  menuFor.classList.remove('open'); menuFor.setAttribute('aria-expanded', 'false'); menuFor = null;
+  menuEl.classList.remove('show');
+  menuT = setTimeout(() => { if (!menuFor) menuEl.innerHTML = ''; }, 200);
+}
+function openMenu(btn, opts, value, onPick) {
+  if (menuFor === btn) { closeMenu(); return; }
+  clearTimeout(menuT); menuFor = null;
+  menuEl.innerHTML = `<div class="mscrim"></div><div class="mpop" role="listbox">${opts.map(([v, l]) => `<button role="option" class="mi${String(v) === String(value) ? ' on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const pop = $('.mpop', menuEl), r = btn.getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth;
+  const below = innerHeight - r.bottom - 10 >= Math.min(h, 160) || r.top < h;
+  const top = below ? Math.min(r.bottom + 6, innerHeight - h - 8) : Math.max(8, r.top - h - 6);
+  pop.style.top = Math.max(8, top) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  pop.style.transformOrigin = `${below ? 'top' : 'bottom'} right`;
+  menuFor = btn; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+  $('.on', pop)?.scrollIntoView({ block: 'nearest' });
+  void menuEl.offsetWidth; menuEl.classList.add('show');
+  $('.mscrim', menuEl).onclick = closeMenu;
+  pop.onclick = (e) => {
+    const b = e.target.closest('.mi'); if (!b) return;
+    const o = opts.find(([v]) => String(v) === b.dataset.v);
+    closeMenu(); onPick(o[0], o[1]);
+  };
+}
+
 let toastT = 0;
 function toast(msg) {
   let t = $('.toast');
@@ -95,16 +132,51 @@ function toast(msg) {
 
 /* ---------- scramble ---------- */
 let cur = { text: '', official: true }, tok = 0;
+const MAXF = { s: 16, m: 22, l: 28 };
+// split moves into n rows with equal move counts so every row spans the panel evenly
+const balance = (t, n) => {
+  const base = Math.floor(t.length / n), extra = t.length % n, out = [];
+  let i = 0;
+  for (let r = 0; r < n; r++) { const k = base + (r < extra ? 1 : 0); out.push(t.slice(i, i + k)); i += k; }
+  return out;
+};
+const moveHtml = (m) => { const x = /^(.*?)(2|')?$/.exec(m); return `<span class="mv">${x[1]}${x[2] ? `<i>${x[2]}</i>` : ''}</span>`; };
+function renderScramble() {
+  const st = $('#scrText'), box = $('.scr-mid');
+  if (!cur.text || st.classList.contains('loading')) return;
+  const cs = getComputedStyle(box), toks = cur.text.split(/\s+/).filter(Boolean);
+  const W = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+  const H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2 - $('#scrNote').offsetHeight;
+  if (W <= 0) return;
+  const width = (r, f) => r.reduce((w, t) => w + t.length * f * 0.6, 0) + (r.length - 1) * f * 0.9;
+  let f = MAXF[D.settings.scrSize] || 22, rows = [toks];
+  for (; f >= 11; f--) {
+    let n = 1;
+    while (n <= toks.length) {
+      rows = balance(toks, n);
+      if (rows.every((r) => width(r, f) <= W)) break;
+      n++;
+    }
+    if (n * f * 1.4 <= H) break;
+  }
+  st.style.fontSize = f + 'px';
+  st.innerHTML = rows.map((r) => {
+    const gap = r.length > 1 ? Math.min((W - r.reduce((w, t) => w + t.length * f * 0.6, 0)) / (r.length - 1), f * 2.6) : 0;
+    return `<div class="sl" style="gap:${gap.toFixed(1)}px">${r.map(moveHtml).join('')}</div>`;
+  }).join('');
+  st.setAttribute('aria-label', cur.text);
+}
 async function loadScramble() {
   const my = ++tok, ev = event(), st = $('#scrText');
-  st.textContent = 'Generating scramble…'; st.classList.add('loading');
+  st.textContent = 'Generating scramble…'; st.classList.add('loading'); st.style.fontSize = '';
   $('#net').innerHTML = ''; $('#scrNote').textContent = '';
   const r = await take(ev);
   if (my !== tok) return;
   cur = r;
-  st.classList.remove('loading'); st.textContent = r.text;
+  st.classList.remove('loading');
   $('#net').innerHTML = ev.n === 2 || ev.n === 3 ? cubeNet(ev.n, r.text) : '';
   $('#scrNote').textContent = r.official ? '' : 'Offline fallback, not random-state';
+  renderScramble();
   retrig(st, 'swap'); retrig($('#net'), 'swap');
 }
 
@@ -115,11 +187,11 @@ function refreshHeader() {
 }
 
 const AO = ['Ao5', 'Ao12', 'Ao50', 'Ao100'];
-const card = (k, i) => `<div class="stat cmp panel" style="--i:${i}"><span class="k">${k}</span><b class="v" data-cur="${k}">–</b><span class="b" data-best="${k}">–</span></div>`;
 function buildStats() {
-  $('#sideL').innerHTML = card('Single', 0) + card('Mean', 1);
-  $('#sideR').innerHTML = `<div class="aos panel" style="--i:3">${AO.map((k) => `<div class="ar"><span>${k}</span><b data-ao="${k}">–</b></div>`).join('')}</div>
-    <div class="subc panel" style="--i:4"><span>Sub</span><b id="subV">–</b></div>`;
+  $('#cStats').innerHTML = `<div class="blk"><span class="k">Single</span><b class="v" id="vSingle">–</b><span class="b" id="bSingle">–</span></div>
+    <div class="blk"><span class="k">Mean</span><b class="v" id="vMean">–</b><span class="b" id="bMean">–</span></div>`;
+  $('#cAvg').innerHTML = AO.map((k) => `<div class="ar"><span>${k}</span><b data-ao="${k}">–</b></div>`).join('')
+    + '<div class="ar sub"><span>Sub</span><b id="subV">–</b></div>';
 }
 function setText(el, txt) {
   if (el.textContent === txt) return;
@@ -127,27 +199,28 @@ function setText(el, txt) {
 }
 function refreshStats() {
   const L = sess().solves, d = dec(), sm = summary(L), single = sm.rows[0];
-  setText($('[data-cur="Single"]'), fmt(single.cur, d));
-  setText($('[data-best="Single"]'), 'Best ' + fmt(single.best, d));
-  setText($('[data-cur="Mean"]'), fmt(sm.mean, d));
-  setText($('[data-best="Mean"]'), `${sm.count} ${sm.count === 1 ? 'solve' : 'solves'}`);
+  setText($('#vSingle'), fmt(single.cur, d));
+  setText($('#bSingle'), 'Best ' + fmt(single.best, d));
+  setText($('#vMean'), fmt(sm.mean, d));
+  setText($('#bMean'), `${sm.count} ${sm.count === 1 ? 'solve' : 'solves'}`);
   for (const k of AO) setText($(`[data-ao="${k}"]`), fmt(sm.rows.find((r) => r.k === k).cur, d));
   const sub = subOf(L);
   setText($('#subV'), sub != null ? String(sub) : L.length < 10 ? `${L.length}/10` : '–');
 }
 
-const legendDefault = '<i class="k dot"></i>Single<i class="k ln"></i>Ao12';
-let chartW = 0;
+const legendOf = (best) => `<i class="k dot"></i>Single<i class="k ln"></i>Ao12${best == null ? '' : `<i class="k ring"></i>Best <b>${fmt(best, dec())}</b>`}`;
+let chartW = 0, legendNow = '';
 function refreshChart(animate = false) {
   const r = D.settings.range;
   chartW = $('#chart').clientWidth;
   $('#rngBtn').textContent = 'Last ' + r;
-  $('#legend').innerHTML = legendDefault;
-  drawChart($('#chart'), sess().solves, r, (p) => {
+  legendNow = legendOf(null);
+  legendNow = legendOf(drawChart($('#chart'), sess().solves, r, (p) => {
     $('#legend').innerHTML = p
       ? `#${p.i + 1} <b>${Number.isFinite(p.v) ? fmt(p.v, dec()) : 'DNF'}</b>${p.a != null ? ` · Ao12 <b>${fmt(p.a, dec())}</b>` : ''}`
-      : legendDefault;
-  }, animate);
+      : legendNow;
+  }, animate));
+  $('#legend').innerHTML = legendNow;
 }
 $('#rngBtn').onclick = () => {
   const o = [25, 50, 100];
@@ -238,7 +311,7 @@ function stop() {
   let prev = Infinity;
   for (const x of sess().solves) { const v = val(x); if (v < prev) prev = v; }
   const first = sess().solves.length === 0;
-  sess().solves.push(s); save();
+  sess().solves.push(s); save(); S.fresh = true;
   timeEl.textContent = solveStr(s, dec());
   subEl.textContent = T.pen === -1 ? 'DNF from inspection' : T.pen > 0 ? '+2 from inspection' : '';
   const isPb = !first && T.pen !== -1 && val(s) < prev;
@@ -298,12 +371,13 @@ zoom.onclick = closeZoom;
 /* ---------- solves view ---------- */
 const vS = $('#vSolves');
 function renderSolves() {
+  const ins = S.fresh; S.fresh = false;
   const old = $('.list', vS), top = old ? old.scrollTop : 0, L = sess().solves, d = dec(), n = S.sel.size, sm = summary(L);
   const sumChips = [['Mean', fmt(sm.mean, d)], ['Deviation', fmt(sm.dev, d)], ['Solves', sm.count], ['Last 5', L.slice(-5).reverse().map((s) => solveStr(s, d)).join('  ') || '–']]
     .map(([k, v]) => `<div class="stat panel"><span class="k">${k}</span><b class="v">${v}</b></div>`).join('');
   const rows = L.map((s, i) => i).reverse().map((i) => {
     const s = L[i];
-    return `<button class="row${S.sel.has(i) ? ' sel' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
+    return `<button class="row${S.sel.has(i) ? ' sel' : ''}${ins && i === L.length - 1 ? ' ins' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
   }).join('');
   vS.innerHTML = `<div class="sum">${sumChips}</div><div class="sol-head"><span class="note">${n ? n + ' selected' : 'Tap a solve for details, hold to select'}</span>
     ${S.selMode ? `<div class="sol-actions"><button class="pill panel" id="selAll">Select all</button><button class="ibtn sm panel" id="selDel" aria-label="Delete selected" ${n ? '' : 'disabled'}>${ic(Trash2, 16)}</button></div>` : ''}</div>
@@ -356,49 +430,64 @@ function openDetail(i) {
 
 /* ---------- navigation ---------- */
 function showView(v) {
-  S.view = v;
-  const a = $('#vTimer'), b = vS;
-  a.hidden = v !== 'timer'; b.hidden = v !== 'solves';
-  $('.tabs').dataset.v = v;
-  $('#tTimer').classList.toggle('on', v === 'timer'); $('#tSolves').classList.toggle('on', v === 'solves');
-  if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); } else refreshChart(true);
-  retrig(v === 'timer' ? a : b, 'enter');
+  if (v === S.view) return;
+  const apply = () => {
+    S.view = v;
+    $('#vTimer').hidden = v !== 'timer'; vS.hidden = v !== 'solves';
+    $('.tabs').dataset.v = v;
+    $('#tTimer').classList.toggle('on', v === 'timer'); $('#tSolves').classList.toggle('on', v === 'solves');
+    if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); } else refreshChart(true);
+  };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    root.classList.add('vt');
+    document.startViewTransition(apply).finished.finally(() => root.classList.remove('vt'));
+  } else { apply(); retrig(v === 'timer' ? $('#vTimer') : vS, 'enter'); }
 }
 $('#tTimer').onclick = () => showView('timer');
 $('#tSolves').onclick = () => showView('solves');
 
 function switchSession(id) {
-  D.current = id; D.last[event().id] = id; save();
-  S.sel.clear(); S.selMode = false;
+  const s = D.sessions.find((x) => x.id === id); if (!s) return;
+  const evChanged = s.event !== D.event;
+  D.event = s.event; D.current = id; D.last[s.event] = id; save();
+  S.sel.clear(); S.selMode = false; cancelInspect();
   timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
   refreshData(); refreshChart(true);
+  if (evChanged) loadScramble();
 }
 function sessionsBody() {
-  const list = D.sessions.filter((s) => s.event === D.event);
-  return `<h3 class="sec"><i></i>Puzzle</h3>
-    <div class="pzs">${EVENTS.map((e) => `<button class="pz${e.id === D.event ? ' on' : ''}" data-ev="${e.id}">${e.name}</button>`).join('')}</div>
-    <h3 class="sec"><i></i>Sessions</h3>
-    <div class="opts">${list.map((s) => `<button class="opt${s.id === D.current ? ' on' : ''}" data-id="${s.id}"><b>${esc(s.name)}</b><span>${s.solves.length} solves</span></button>`).join('')}</div>
-    <button class="btn" id="add">${ic(Plus, 16)} New session</button>`;
+  const groups = EVENTS.map((e) => [e, D.sessions.filter((s) => s.event === e.id)]).filter(([, l]) => l.length);
+  return `<button class="btn" id="add">${ic(Plus, 16)} New session</button>` + groups.map(([e, l]) => `<h3 class="sec"><i></i>${e.name}</h3>
+    <div class="opts">${l.map((s) => `<button class="opt${s.id === D.current ? ' on' : ''}" data-id="${s.id}"><b>${esc(s.name)}</b><span>${s.solves.length} solves</span></button>`).join('')}</div>`).join('');
 }
-$('#bSess').onclick = () => {
-  sheet('Puzzle and session', sessionsBody(), (h) => {
+function newSessionDialog() {
+  let ev = D.event;
+  const nextName = (id) => `Session ${D.sessions.filter((s) => s.event === id).length + 1}`;
+  sheet('New session', `<div class="nsl">
+    <div class="nsl-a"><label class="lbl" for="nm">Session name</label><input class="inp" id="nm" maxlength="24" autocomplete="off" value="${esc(nextName(ev))}"><button class="btn primary" id="ok">Create session</button></div>
+    <div class="nsl-b"><span class="lbl">Cube</span><div class="pzs">${EVENTS.map((e) => `<button class="pz${e.id === ev ? ' on' : ''}" data-ev="${e.id}">${e.name}</button>`).join('')}</div></div></div>`, (h) => {
+    const nm = $('#nm', h);
+    const go = () => {
+      const v = nm.value.trim(); if (!v) return;
+      const s = newSession(ev, v); save(); closeSheet(); switchSession(s.id);
+    };
     h.onclick = (e) => {
       const pz = e.target.closest('.pz');
       if (pz) {
-        if (pz.dataset.ev === D.event) return;
-        ensureSession(pz.dataset.ev); cancelInspect();
-        timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
-        refreshData(); loadScramble();
-        $('.sheet-b', h).innerHTML = sessionsBody();
-        return;
-      }
+        if (/^Session \d+$/.test(nm.value)) nm.value = nextName(pz.dataset.ev);
+        ev = pz.dataset.ev;
+        h.querySelectorAll('.pz').forEach((b) => b.classList.toggle('on', b === pz));
+      } else if (e.target.closest('#ok')) go();
+    };
+    nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  }, 'dlg');
+}
+$('#bSess').onclick = () => {
+  sheet('Sessions', sessionsBody(), (h) => {
+    h.onclick = (e) => {
       const b = e.target.closest('.opt');
-      if (b) { closeSheet(); switchSession(b.dataset.id); return; }
-      if (e.target.closest('#add')) {
-        const n = D.sessions.filter((s) => s.event === D.event).length;
-        nameSheet('New session', `Session ${n + 1}`, 'Create', (v) => { const s = newSession(D.event, v); save(); switchSession(s.id); });
-      }
+      if (b) { closeSheet(); switchSession(b.dataset.id); }
+      else if (e.target.closest('#add')) newSessionDialog();
     };
   });
 };
@@ -427,7 +516,10 @@ function settingsBody() {
   const st = D.settings;
   const rows = ROWS.map((r) => {
     if (r.length === 1 && r[0] !== 'media') return `<h3 class="sec"><i></i>${r[0]}</h3>`;
-    if (r[0] === 'select') return `<label class="srow panel"><span>${r[1]}</span><select data-k="${r[2]}">${r[3].map(([v, l]) => `<option value="${v}"${String(st[r[2]]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    if (r[0] === 'select') {
+      const o = r[3].find(([v]) => String(v) === String(st[r[2]])) || r[3][0];
+      return `<div class="srow panel"><span>${r[1]}</span><button class="dd" data-dd="${r[2]}" aria-haspopup="listbox" aria-expanded="false"><span>${o[1]}</span>${ic(ChevronDown, 16)}</button></div>`;
+    }
     if (r[0] === 'toggle') return `<div class="srow panel"><span>${r[1]}</span><button class="sw" role="switch" data-t="${r[2]}" aria-checked="${!!st[r[2]]}" aria-label="${r[1]}"></button></div>`;
     return `<div class="srow col panel"><span>Background image / video</span><span class="note" id="bgn">${esc(bgName || 'None')}</span>
       <div class="btns"><button class="btn" id="bgPick">Choose</button><button class="btn" id="bgRm"${bgName ? '' : ' disabled'}>Remove</button></div>
@@ -437,14 +529,19 @@ function settingsBody() {
 }
 $('#bSet').onclick = () => {
   sheet('Settings', settingsBody(), (h) => {
-    h.onchange = (e) => {
-      const k = e.target.dataset.k; if (!k) return;
-      const opt = ROWS.find((r) => r[2] === k)[3].find(([v]) => String(v) === e.target.value);
-      D.settings[k] = opt[0]; save(); applySettings();
-      if (k === 'decimals') refreshData();
-      if (k === 'inspection') { subEl.textContent = idleHint(); refreshInsp(); }
-    };
     h.onclick = (e) => {
+      const dd = e.target.closest('.dd');
+      if (dd) {
+        const k = dd.dataset.dd, row = ROWS.find((r) => r[2] === k);
+        openMenu(dd, row[3], D.settings[k], (v, label) => {
+          D.settings[k] = v; dd.firstElementChild.textContent = label;
+          save(); applySettings();
+          if (k === 'decimals') refreshData();
+          if (k === 'inspection') { subEl.textContent = idleHint(); refreshInsp(); }
+          if (k === 'scrSize') renderScramble();
+        });
+        return;
+      }
       const sw = e.target.closest('.sw');
       if (sw) { const k = sw.dataset.t; D.settings[k] = !D.settings[k]; sw.setAttribute('aria-checked', D.settings[k]); save(); applySettings(); }
     };
@@ -471,12 +568,10 @@ $('#bSet').onclick = () => {
 function applySettings() {
   const st = D.settings, r = document.documentElement;
   r.dataset.theme = st.dark ? 'dark' : 'light';
-  root.dataset.scr = st.scrSize;
   r.style.setProperty('--dim', st.dim / 100);
   r.style.setProperty('--bgblur', st.blur + 'px');
   wake();
   if (Capacitor.isNativePlatform()) {
-    StatusBar.hide().catch(() => {});
     StatusBar.setStyle({ style: st.dark ? Style.Dark : Style.Light }).catch(() => {});
     if (Capacitor.getPlatform() === 'android') StatusBar.setBackgroundColor({ color: st.dark ? '#0a0e17' : '#eef3f8' }).catch(() => {});
   }
@@ -507,12 +602,11 @@ async function wake() {
     } else if (!D.settings.keepOn && wl) { await wl.release(); wl = null; }
   } catch {}
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { wake(); if (Capacitor.isNativePlatform()) StatusBar.hide().catch(() => {}); } else saveNow();
-});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); else saveNow(); });
 
 App.addListener('backButton', () => {
-  if (zoomOpen()) closeZoom();
+  if (menuFor) closeMenu();
+  else if (zoomOpen()) closeZoom();
   else if (sheetOpen()) closeSheet();
   else if (S.selMode) { S.sel.clear(); S.selMode = false; renderSolves(); }
   else if (S.view === 'solves') showView('timer');
@@ -522,8 +616,14 @@ App.addListener('backButton', () => {
 let rz = 0;
 new ResizeObserver(() => {
   clearTimeout(rz);
-  rz = setTimeout(() => { if (S.view === 'timer' && Math.abs($('#chart').clientWidth - chartW) > 1) refreshChart(); }, 120);
-}).observe($('.chartbox'));
+  rz = setTimeout(() => {
+    if (S.view !== 'timer') return;
+    if (Math.abs($('#chart').clientWidth - chartW) > 1) refreshChart();
+    renderScramble();
+  }, 120);
+}).observe($('.dock'));
+new ResizeObserver(() => renderScramble()).observe($('.scr-mid'));
+document.fonts?.ready.then(renderScramble);
 
 /* ---------- boot ---------- */
 ensureSession(D.event);

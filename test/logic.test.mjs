@@ -67,5 +67,11 @@ test('cube net has 54 stickers and gaps between faces', async () => {
   const { cubeNet } = await import('../src/cube.js');
   const svg = cubeNet(3, 'R U');
   assert.equal((svg.match(/<rect/g) || []).length, 54);
-  assert.match(svg, /viewBox="0 0 96 71\.25"/);
+  assert.match(svg, /viewBox="0 0 96 71\.63"/);
+});
+
+test('chart ticks are round values', async () => {
+  const { ticks } = await import('../src/chart.js');
+  assert.deepEqual(ticks(0, 600), { out: [0, 200, 400, 600], d: 1 });
+  assert.deepEqual(ticks(9000, 15400), { out: [10000, 12500, 15000], d: 1 });
 });

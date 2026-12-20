@@ -43,7 +43,7 @@ const faceOf = (nm) => Object.keys(FACES).find((k) => FACES[k].every((v, i) => v
 
 export function cubeNet(n, text) {
   const st = applyScramble(n, text);
-  const m = n - 1, gap = 3;
+  const m = n - 1, gap = 1.5;
   const cell = (96 - 3 * gap) / (4 * n);
   const origin = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
   let rects = '';
