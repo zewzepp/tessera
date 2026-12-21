@@ -1,4 +1,4 @@
-const KEY = 'subzero.v1';
+const KEY = 'tessera.v1';
 
 export const EVENTS = [
   { id: '333', name: '3x3', cubing: '333', n: 3 },
@@ -61,7 +61,7 @@ export function ensureSession(eventId) {
 }
 
 const idb = () => new Promise((res, rej) => {
-  const r = indexedDB.open('subzero', 1);
+  const r = indexedDB.open('tessera', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('kv');
   r.onsuccess = () => res(r.result);
   r.onerror = () => rej(r.error);

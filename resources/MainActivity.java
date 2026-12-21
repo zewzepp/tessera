@@ -1,4 +1,4 @@
-package com.subzero.timer;
+package com.tessera.timer;
 
 import android.os.Build;
 import android.os.Bundle;

@@ -1,6 +1,6 @@
 {
-  "appId": "com.subzero.timer",
-  "appName": "SubZero",
+  "appId": "com.tessera.timer",
+  "appName": "Tessera",
   "webDir": "dist",
   "backgroundColor": "#0a0e17"
 }
