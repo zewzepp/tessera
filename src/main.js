@@ -10,6 +10,7 @@ import { val, fmt, solveStr, summary, subOf } from './stats.js';
 import { take, solveScramble } from './scramble.js';
 import { cubeNet, isMove, isSolved, applyScramble, turn } from './cube.js';
 import { bestCross, onBottom } from './cross.js';
+import { solveCFOP } from './cfop.js';
 import { createPlayer } from './viewer.js';
 import { sampler } from './tone.js';
 import { createTrainer } from './trainer.js';
@@ -459,6 +460,16 @@ function openAnalysis(i) {
     <div class="btns"><button class="btn" id="back">Back to solve</button></div>`, (h) => {
     const rec = $('#rec', h);
     let auto = null, failed = false, pl = null;
+    const solveCross3 = () => {
+      const stages = solveCFOP(s.scr, D.settings.crossMode === 'neutral' ? 'UDFBRL' : 'U');
+      if (!stages) { auto = null; failed = true; return; }
+      auto = stages.flatMap((g) => g.moves);
+      labels = {};
+      let at = 0;
+      for (const g of stages) { labels[at] = `${g.label} · ${g.moves.filter((m) => !/^[xyz]/.test(m)).length}`; at += g.moves.length; }
+    };
+    let labels = {};
+    if (n === 3) solveCross3();
     const build = () => {
       const w = words(rec.value), ok = w.filter(isMove), bad = w.filter((x) => !isMove(x));
       // starts on the scrambled cube; plays the typed solution, or the solver's when none is typed
@@ -468,12 +479,21 @@ function openAnalysis(i) {
       $('#recN', h).textContent = [
         bad.length && `Skipped ${bad.join(' ')}. Only face turns (U R F D L B, ' and 2) are supported.`,
         ok.length && !isSolved(end) && 'This solution leaves the cube unsolved.',
-        !ok.length && (auto ? `Solver: ${auto.length} moves` : failed ? 'Solver unavailable' : 'Solving…'),
+        !ok.length && (auto ? `${n === 3 ? 'CFOP' : 'Solver'}: ${auto.filter((m) => !/^[xyz]/.test(m)).length} moves` : failed ? 'Solver unavailable' : 'Solving…'),
       ].filter(Boolean).join(' ');
-      return moves.map((tok) => ({ tok, kind: 'sol' }));
+      return moves.map((tok, j) => ({ tok, kind: 'sol', label: ok.length ? '' : labels[j] }));
     };
-    pl = createPlayer($('#plHost', h), { n, base: scr, steps: build() });
-    solveScramble(n, s.scr).then((m) => { auto = m; }, () => { failed = true; }).then(() => { if (rec.isConnected) pl.set(build(), true); });
+    const neutral = D.settings.crossMode === 'neutral';
+    const extra = n === 3 ? `<div class="hint-seg" role="group" aria-label="Cross colour">
+      <button data-m="white" aria-pressed="${!neutral}">White</button><button data-m="neutral" aria-pressed="${neutral}">Neutral</button></div>` : '';
+    pl = createPlayer($('#plHost', h), { n, base: scr, steps: build(), extra });
+    $('#plHost', h).addEventListener('click', (e) => {
+      const btn = e.target.closest('.hint-seg [data-m]');
+      if (!btn) return;
+      D.settings.crossMode = btn.dataset.m; save(); solveCross3(); pl.set(build());
+      h.querySelectorAll('.hint-seg [data-m]').forEach((x) => x.setAttribute('aria-pressed', x === btn));
+    });
+    if (n !== 3) solveScramble(n, s.scr).then((m) => { auto = m; }, () => { failed = true; }).then(() => { if (rec.isConnected) pl.set(build(), true); });
     rec.addEventListener('input', () => { s.rec = rec.value.trim(); save(); pl.set(build(), true); });
     $('#back', h).onclick = () => { pl.destroy(); openDetail(i); };
   }, 'dlg an');
@@ -667,11 +687,27 @@ function watchBg() {
 addEventListener('resize', () => applyTone());
 $('#app').addEventListener('animationend', () => applyTone()); // re-measure once things stop moving
 
+// Android WebView draws a play icon for a video with no poster
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function revealBg(el, saved) {
+  const media = el.querySelector('video, img'), show = () => media.classList.add('ready');
+  if (media.tagName === 'IMG') { media.decode().then(show, show); return; }
+  if (saved.frame) el.style.backgroundImage = `url(${saved.frame})`;
+  media.addEventListener('loadeddata', () => {
+    show();
+    if (saved.frame) return;
+    const c = document.createElement('canvas');
+    c.width = 960; c.height = Math.round((960 * media.videoHeight) / media.videoWidth) || 540;
+    c.getContext('2d').drawImage(media, 0, 0, c.width, c.height);
+    kvSet('bg', { ...saved, frame: c.toDataURL('image/jpeg', 0.82) }).catch(() => {});
+  }, { once: true });
+  media.play().catch(() => {});
+}
 let bgUrl = '';
 async function loadBg() {
   const el = $('#bg');
   if (bgUrl) URL.revokeObjectURL(bgUrl);
-  bgUrl = ''; el.innerHTML = '';
+  bgUrl = ''; el.innerHTML = ''; el.style.backgroundImage = '';
   let b = null;
   try { b = await kvGet('bg'); } catch {}
   bgName = b ? b.name : '';
@@ -679,8 +715,9 @@ async function loadBg() {
   if (!b) return watchBg();
   bgUrl = URL.createObjectURL(b.blob);
   el.innerHTML = (b.type || '').startsWith('video')
-    ? `<video src="${bgUrl}" autoplay muted loop playsinline></video><div class="dim"></div>`
+    ? `<video src="${bgUrl}" poster="${BLANK}" preload="auto" autoplay muted loop playsinline></video><div class="dim"></div>`
     : `<img src="${bgUrl}" alt=""><div class="dim"></div>`;
+  revealBg(el, b);
   watchBg();
 }
 

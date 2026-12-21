@@ -145,3 +145,32 @@ test('level scrambles, bottom-face hint and cross+2 are correct', async () => {
   assert.equal(onBottom('U', ['U', 'R'])[0], 'z2');
   assert.deepEqual(onBottom('U', ['U', 'R']).slice(1), ['D', 'L']);
 });
+
+test('CFOP solves random scrambles and the OLL/PLL tables are complete', async () => {
+  const { solveCFOP, OLL, PLL, AUF } = await import('../src/cfop.js');
+  const { solvedStickers, turn, invert, isSolved } = await import('../src/cube.js');
+  const after = (tokens) => { const st = solvedStickers(3); tokens.filter(Boolean).forEach((t) => turn(st, 3, t)); return st; };
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 60; i++) {
+    const scr = Array.from({ length: 22 }, () => 'URFDLB'[rnd(6)] + ['', '2', "'"][rnd(3)]);
+    const stages = solveCFOP(scr.join(' '), i % 2 ? 'UDFBRL' : 'U');
+    assert.ok(stages, scr.join(' '));
+    assert.ok(isSolved(after([...scr, ...stages.flatMap((g) => g.moves)])), scr.join(' '));
+  }
+  const lower = (st, ref) => st.every((s, i) => ref[i].p[1] > 0 || s.p.join() + s.nm === ref[i].p.join() + ref[i].nm);
+  const ref = solvedStickers(3), oll = new Set(), pll = new Set();
+  const inverse = (alg) => alg.split(' ').filter(Boolean).reverse().map(invert);
+  for (const [j, alg] of ['', ...OLL].entries()) for (const a of AUF) {
+    const st = after(inverse(`${a} ${alg}`));
+    assert.ok(lower(st, ref), `OLL ${j} breaks F2L`);
+    oll.add(st.map((s, i) => (ref[i].p[1] === 2 && ref[i].nm[1] === 1 ? s.p.join() + s.nm : '')).filter(Boolean).sort().join());
+  }
+  for (const [j, alg] of ['', ...PLL].entries()) for (const a of AUF) for (const b of AUF) {
+    const st = after(inverse(`${a} ${alg} ${b}`));
+    assert.ok(lower(st, ref) && st.every((s, i) => !(ref[i].p[1] === 2 && ref[i].nm[1] === 1) || s.nm[1] === 1), `PLL ${j} is wrong`);
+    pll.add(st.map((s) => s.p.join() + s.nm).join(';'));
+  }
+  assert.equal(oll.size, 216);
+  assert.equal(pll.size, 288);
+});

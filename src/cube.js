@@ -22,8 +22,12 @@ export function solvedStickers(n) {
 }
 
 const MOVE = /^([URFDLB])(2|')?$/;
-export const TURN_RE = /^([URFDLBxyz])(2|')?$/; // face turns + whole-cube rotations
+export const TURN_RE = /^([URFDLBxyzrludfbMES])(2|')?$/; // face, wide, slice turns + rotations
 export const ROT = { x: 'R', y: 'U', z: 'F' };
+// which face a letter turns with, and which layers it moves (d = sticker's height along that face)
+export const AXIS = { ...ROT, M: 'L', E: 'D', S: 'F', r: 'R', l: 'L', u: 'U', d: 'D', f: 'F', b: 'B' };
+export const layer = (ch, n) => (ROT[ch] ? () => true : 'MES'.includes(ch) ? (d) => d === 0
+  : FACES[ch] ? (d) => d === n - 1 : (d) => d >= n - 3);
 export const MOVE_RE = MOVE;
 export const isMove = (tok) => MOVE.test(tok);
 export const invert = (tok) => (tok.endsWith("'") ? tok[0] : tok.endsWith('2') ? tok : tok + "'");
@@ -42,10 +46,10 @@ export function isSolved(st) {
 export function turn(st, n, tok) {
   const m = TURN_RE.exec(tok);
   if (!m) return false;
-  const whole = ROT[m[1]], a = FACES[whole || m[1]];
+  const a = FACES[AXIS[m[1]] || m[1]], moving = layer(m[1], n);
   const turns = m[2] === '2' ? 2 : m[2] === "'" ? 3 : 1;
   for (const s of st) {
-    if (!whole && dot(s.p, a) !== n - 1) continue;
+    if (!moving(dot(s.p, a))) continue;
     for (let i = 0; i < turns; i++) {
       s.p = cw(a, s.p);
       s.nm = cw(a, s.nm);

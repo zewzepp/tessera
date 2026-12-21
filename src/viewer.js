@@ -75,7 +75,7 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false, head
   }
   function set(next, keep = false) {
     stop(); list = next;
-    seq.innerHTML = list.map((s, i) => `<button class="mvc ${s.kind}" data-i="${i}" role="listitem">${esc(s.tok)}</button>`).join('')
+    seq.innerHTML = list.map((s, i) => `${s.label ? `<span class="pl-stage">${esc(s.label)}</span>` : ''}<button class="mvc ${s.kind}" data-i="${i}" role="listitem">${esc(s.tok)}</button>`).join('')
       || '<span class="note">No moves</span>';
     go(keep ? Math.min(k, list.length) : 0);
   }

@@ -44,7 +44,9 @@ button, select, input { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-#bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; }
+#bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: center / cover; }
+#bg img, #bg video { opacity: 0; transition: opacity 0.25s ease; }
+#bg img.ready, #bg video.ready { opacity: 1; }
 #bg img, #bg video { width: 100%; height: 100%; object-fit: cover; filter: blur(var(--bgblur, 0px)); transform: scale(1.06); }
 #bg .dim { position: absolute; inset: 0; background: rgba(8, 11, 18, var(--dim, 0.35)); }
 
@@ -210,7 +212,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .sheet.an .sheet-b { padding: 4px 14px calc(12px + env(safe-area-inset-bottom)); }
 .sheet.an #plHost { margin-bottom: 6px; }
 .sheet.an #plHost .pl-net { width: min(40%, 32dvh); }
-.sheet.an #plHost .pl-seq { max-height: 84px; }
+.sheet.an #plHost .pl-seq { max-height: 118px; }
 .sheet.an .inp { height: 40px; margin-top: 2px; }
 .sheet.an .btns { margin-top: 8px; }
 .sheet.an .btn { min-height: 40px; }
@@ -315,3 +317,4 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .has-bg #root :is(.k, .b, .ar, .ar b, .note, .sub, .scr-text, .mv, .mvc, .pl-pos, .ct-mv) { font-weight: 700; }
 .has-bg #root svg[stroke] { stroke-width: 2.2; }
 .has-bg .ready .time { opacity: 0.5; }
+.pl-stage { width: 100%; font: 600 11px/16px var(--sans); color: var(--tx3); }

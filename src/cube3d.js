@@ -1,6 +1,6 @@
 // Interactive 3D cube on a transparent canvas: drag to orbit, double-tap to reset, animated face turns.
 // State is the sticker list from cube.js ({p, nm, c, hl}); this file only draws it.
-import { COLORS, FACES, TURN_RE, ROT } from './cube.js';
+import { COLORS, FACES, TURN_RE, AXIS, layer } from './cube.js';
 
 const BODY = '#0d1118';
 const AXES = Object.values(FACES);
@@ -68,8 +68,8 @@ export function createCube3D(host, { n, dim = false, pitch = 0.5, yaw = -0.52 })
     };
     // layer being turned right now, as a rotation
     let L = null;
-    if (anim) L = { a: anim.a, all: anim.all, R: rot(anim.a, anim.ang * ease(anim.p)) };
-    const inLayer = (p) => L && (L.all || dot(p, L.a) === m);
+    if (anim) L = { a: anim.a, hit: anim.hit, R: rot(anim.a, anim.ang * ease(anim.p)) };
+    const inLayer = (p) => L && L.hit(dot(p, L.a));
     const place = (p) => (inLayer(p) ? mul(L.R, p) : p);
     const spin = (p, v) => (inLayer(p) ? mul(L.R, v) : v);
     const cam = [0, 0, D];
@@ -136,12 +136,12 @@ export function createCube3D(host, { n, dim = false, pitch = 0.5, yaw = -0.52 })
       const t = TURN_RE.exec(tok);
       if (!t || reduce()) return this.set(from);
       const turns = t[2] === '2' ? 2 : t[2] === "'" ? -1 : 1;
-      const all = !!ROT[t[1]], a = FACES[ROT[t[1]] || t[1]];
+      const a = FACES[AXIS[t[1]] || t[1]], hit = layer(t[1], n);
       const end = from.map((s) => ({ ...s, p: [...s.p], nm: [...s.nm] }));
       const R = rot(a, -turns * Math.PI / 2);
-      for (const s of end) if (all || dot(s.p, a) === m) { s.p = mul(R, s.p).map(Math.round); s.nm = mul(R, s.nm).map(Math.round); }
+      for (const s of end) if (hit(dot(s.p, a))) { s.p = mul(R, s.p).map(Math.round); s.nm = mul(R, s.nm).map(Math.round); }
       st = from;
-      anim = { a, all, ang: -turns * Math.PI / 2, p: 0, t0: performance.now(), ms: turns === 2 ? ms * 1.35 : ms, end };
+      anim = { a, hit, ang: -turns * Math.PI / 2, p: 0, t0: performance.now(), ms: turns === 2 ? ms * 1.35 : ms, end };
       draw0();
     },
     destroy() { ro.disconnect(); cancelAnimationFrame(raf); cv.remove(); },
