@@ -8,12 +8,11 @@ export function createTrainer(el, { menu, chevron, changed }) {
   el.innerHTML = `<div class="ct-l">
       <button class="ct-lv" aria-haspopup="listbox"></button>
       <div class="ct-scr"><div class="ct-mv">…</div><span class="note">White cross, white on top, green front</span></div>
-      <div class="ct-row"><button class="btn primary" data-c="new">Randomize</button><button class="btn" data-c="hint">Hint</button></div>
       <div class="ct-row ct-ext" role="group" aria-label="Extend">${['Cross', '+1', '+2', '+3', '+4'].map((l, i) => `<button class="btn" data-x="${i}">${l}</button>`).join('')}</div>
-      <button class="ct-time" aria-label="Start or stop timer">0.00</button>
+      <div class="ct-row"><button class="btn primary" data-c="new">Randomize</button><button class="btn" data-c="hint">Hint</button></div>
     </div><div class="ct-r"></div>`;
   const $ = (s) => el.querySelector(s);
-  let scr = null, hint = false, player = null, worker = null, job = 0, raf = 0, t0 = 0;
+  let scr = null, hint = false, player = null, worker = null, job = 0;
   const level = () => D.settings.level || 1, ext = () => D.settings.extend || 0;
   const label = (l) => `Level ${l}: ${l} move${l > 1 ? 's' : ''}`;
 
@@ -47,11 +46,10 @@ export function createTrainer(el, { menu, chevron, changed }) {
     worker.onmessage = (e) => { if (my === job) show(e.data); };
     worker.postMessage([scr, ext()]);
   }
-  function stopTimer() { cancelAnimationFrame(raf); t0 = 0; }
   async function randomize() {
-    stopTimer(); stopWorker(); hint = false; scr = null;
+    stopWorker(); hint = false; scr = null;
     player?.destroy(); player = null;
-    $('.ct-mv').textContent = 'Generating scramble…'; $('.ct-time').textContent = '0.00';
+    $('.ct-mv').textContent = 'Generating scramble…';
     const my = job, lv = level();
     const r = await take(EVENTS[0]);
     if (my !== job) return;
@@ -64,12 +62,6 @@ export function createTrainer(el, { menu, chevron, changed }) {
     if (b.dataset.c === 'new') randomize();
     else if (b.dataset.c === 'hint') { hint = !hint; render(); }
     else if (b.dataset.x) { D.settings.extend = +b.dataset.x; save(); render(); }
-    else if (b.classList.contains('ct-time')) {
-      if (t0) return stopTimer();
-      t0 = performance.now();
-      const loop = () => { b.textContent = ((performance.now() - t0) / 1000).toFixed(2); raf = requestAnimationFrame(loop); };
-      loop();
-    }
   });
-  return { show() { if (scr) render(); else randomize(); }, hide() { stopTimer(); } };
+  return { show() { if (scr) render(); else randomize(); } };
 }

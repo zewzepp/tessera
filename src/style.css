@@ -1,3 +1,4 @@
+@property --tx { syntax: '<color>'; inherits: true; initial-value: #eef0f5; }
 @property --bg0 { syntax: '<color>'; inherits: true; initial-value: #0a0f19; }
 @property --bg1 { syntax: '<color>'; inherits: true; initial-value: #101725; }
 :root { transition: --bg0 0.45s ease, --bg1 0.45s ease; }
@@ -31,10 +32,6 @@
 [data-text='light'] { --tx: #eef0f5; --tx2: #c6cbd8; --tx3: #a4abbd; --accent: #a8d8f5; --ink: #0b1a2a; --tint: rgba(255, 255, 255, 0.09); --on: rgba(168, 216, 245, 0.18); --glass: rgba(10, 15, 25, 0.74); --tsh: rgba(0, 0, 0, 0.75); }
 [data-text='dark'] { --tx: #0d1320; --tx2: #2a3342; --tx3: #465064; --accent: #17537f; --ink: #ffffff; --tint: rgba(0, 0, 0, 0.07); --on: rgba(23, 83, 127, 0.14); --glass: rgba(246, 249, 253, 0.8); --tsh: rgba(255, 255, 255, 0.85); }
 [data-text] { color: var(--tx); }
-.has-bg [data-text] { text-shadow: 0 0 3px var(--tsh), 0 0 10px var(--tsh); }
-.has-bg [data-text] svg { filter: drop-shadow(0 0 3px var(--tsh)); }
-.has-bg [data-text] { --tx3: var(--tx2); }
-.tabs button.on, .tabs button.on svg { text-shadow: none; filter: none; }
 
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -306,9 +303,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ct-row .btn { margin: 0; min-height: 40px; }
 .ct-ext .btn { padding: 0 4px; }
 .ct-row .btn[aria-pressed='true'] { background: var(--on); color: var(--accent); }
-.ct-time { font: 600 30px/40px var(--sans); font-variant-numeric: tabular-nums; }
 .ct-r { flex: 1; min-width: 0; min-height: 0; }
 .ct-r .pl { flex-direction: column; height: 100%; gap: 6px; }
 .ct-r .pl-net { flex: 1; min-height: 0; width: 100%; max-width: none; aspect-ratio: auto; }
 .ct-r .pl-side { flex: none; align-items: center; gap: 6px; }
 .ct-r .pl-seq { justify-content: center; max-height: 56px; }
+
+/* over a picture or video: one solid contrasting colour, heavier strokes, smooth colour changes */
+[data-text] { transition: --tx 0.35s ease, transform 0.3s var(--spring), opacity 0.2s ease, background-color 0.2s ease; }
+.has-bg [data-text] { --tx2: var(--tx); --tx3: var(--tx); --accent: var(--tx); font-weight: 600; }
+.has-bg #root :is(.k, .b, .ar, .ar b, .note, .sub, .scr-text, .mv, .mvc, .pl-pos, .ct-mv) { font-weight: 700; }
+.has-bg #root svg[stroke] { stroke-width: 2.2; }
+.has-bg .ready .time { opacity: 0.5; }

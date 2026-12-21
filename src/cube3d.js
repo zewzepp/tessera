@@ -93,8 +93,8 @@ export function createCube3D(host, { n, dim = false, pitch = 0.5, yaw = -0.52 })
     const place2 = (p, q) => (inLayer(p) ? mul(L.R, q) : q);
 
     for (const c of cubies) for (const nm of AXES) add(c, nm, 1, BODY, 1, 0);
-    const key = sc * 0.2;
-    for (const s of st) add(s.p, s.nm, 0.76, COLORS[s.c], dim && !s.hl ? 0.2 : 1, 0.05);
+    const key = Math.max(1.5, sc * 0.22); // outline: same screen width at every angle
+    for (const s of st) add(s.p, s.nm, 0.97, COLORS[s.c], dim && !s.hl ? 0.2 : 1, 0.05);
 
     quads.sort((a, b) => b.d - a.d);
     g.lineJoin = 'round';
@@ -104,7 +104,7 @@ export function createCube3D(host, { n, dim = false, pitch = 0.5, yaw = -0.52 })
       g.beginPath();
       q.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.closePath(); g.fill();
-      if (q.color !== BODY) { g.lineWidth = key; g.stroke(); }
+      if (q.color !== BODY) { g.globalAlpha = 1; g.strokeStyle = BODY; g.lineWidth = key; g.stroke(); }
     }
     g.globalAlpha = 1;
   }

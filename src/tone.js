@@ -1,10 +1,10 @@
-// Luminance of whatever the background image/video shows behind a screen rectangle.
+// Average colour of whatever the background image/video shows behind a screen rectangle.
 const W = 96, H = 54;
 const cv = document.createElement('canvas');
 cv.width = W; cv.height = H;
 const g = cv.getContext('2d', { willReadFrequently: true });
 
-// returns (rect) => 0..1, or null until the media has pixels
+// returns (rect) => [r, g, b] in 0..1, or null until the media has pixels
 export function sampler(el) {
   const nw = el.videoWidth || el.naturalWidth, nh = el.videoHeight || el.naturalHeight;
   if (!nw || (el.tagName === 'VIDEO' && el.readyState < 2)) return null;
@@ -19,11 +19,11 @@ export function sampler(el) {
   return (r) => {
     const x0 = clamp(Math.floor(r.left * kx), W - 1), y0 = clamp(Math.floor(r.top * ky), H - 1);
     const x1 = clamp(Math.ceil(r.right * kx), W), y1 = clamp(Math.ceil(r.bottom * ky), H);
-    let sum = 0, n = 0;
+    const sum = [0, 0, 0];
+    let n = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++, n++) {
-      const i = (y * W + x) * 4;
-      sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+      for (let k = 0; k < 3; k++) sum[k] += px[(y * W + x) * 4 + k];
     }
-    return n ? sum / n / 255 : null;
+    return n ? sum.map((v) => v / n / 255) : null;
   };
 }

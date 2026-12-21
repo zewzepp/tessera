@@ -231,9 +231,11 @@ function release(cancel) {
   if (was !== 'ready' || cancel) return;
   if (T.mode === 'idle' && D.settings.inspection > 0) inspect(); else run();
 }
-// any empty spot on the timer screen is the timer pad
+// the timer starts only from the open middle: below the scramble, between the two stat columns
+const inPad = (e) => e.clientY > $('.tools').getBoundingClientRect().bottom
+  && e.clientX > $('#cStats').getBoundingClientRect().right && e.clientX < $('#cAvg').getBoundingClientRect().left;
 root.addEventListener('pointerdown', (e) => {
-  if (T.mode !== 'running' && (S.view !== 'timer' || e.target.closest('button, nav, .dc, .hint, .scr-mid'))) return;
+  if (T.mode !== 'running' && (S.view !== 'timer' || !inPad(e) || e.target.closest('button, .hint'))) return;
   e.preventDefault(); down(e);
 });
 addEventListener('pointerup', () => release(false));
@@ -487,7 +489,7 @@ function showView(v) {
   $('.tabs').dataset.v = v;
   setHint(false);
   if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); }
-  if (v === 'cross') trainer.show(); else trainer.hide();
+  if (v === 'cross') trainer.show();
   retrig($(VIEWS[v][0]), 'enter');
   applyTone();
 }
@@ -632,17 +634,23 @@ function applySettings() {
 }
 
 /* each control picks light or dark text from the part of the background behind it */
-const TONED = '#bSet, #bSess, .tabs, #bInsp, #bHint, .scr-mid, .mv, #bNew, #time, #sub, #cStats, #cAvg, .stat, .sol-head, .row, .ct-scr, .ct-lv, .ct-ext, [data-c="hint"], .ct-time, .ct-r';
+const TONED = '#bSet, #bSess, .tabs, #bInsp, #bHint, .scr-mid, .mv, #bNew, #time, #sub, #cStats, #cAvg, .stat, .sol-head, .row, .ct-scr, .ct-lv, .ct-ext, [data-c="new"], [data-c="hint"], .ct-r';
 let toneT = 0;
 function applyTone() {
   const st = D.settings, el = $('#bg video, #bg img'), read = el && sampler(el);
   const base = st.dark ? 'light' : 'dark';
+  // text = the opposite hue of what is behind it, pushed to near-black or near-white
   const toneOf = (node) => {
-    const l = read && read(node.getBoundingClientRect());
-    if (l == null) return base;
-    const eff = l * (1 - st.dim / 100) + 0.04 * (st.dim / 100);
+    const c = read && read(node.getBoundingClientRect());
+    if (!c) { node.style.removeProperty('--tx'); return base; }
+    const d = st.dim / 100, rgb = c.map((v) => v * (1 - d) + 0.04 * d);
+    const [r, g, b] = rgb.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     const was = node.dataset.text; // hysteresis so video doesn't flicker
-    return eff > (was === 'dark' ? 0.42 : was === 'light' ? 0.5 : 0.46) ? 'dark' : 'light';
+    const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b > (was === 'dark' ? 0.16 : was === 'light' ? 0.22 : 0.19);
+    const max = Math.max(...rgb), chroma = max - Math.min(...rgb), i = rgb.indexOf(max);
+    const hue = chroma ? 60 * ((rgb[(i + 1) % 3] - rgb[(i + 2) % 3]) / chroma + 2 * i) : 0;
+    node.style.setProperty('--tx', `hsl(${Math.round(hue + 540) % 360} ${Math.round(chroma * 100)}% ${dark ? 8 : 97}%)`);
+    return dark ? 'dark' : 'light';
   };
   root.dataset.text = toneOf(root);
   root.querySelectorAll(TONED).forEach((n) => { if (n.offsetParent) n.dataset.text = toneOf(n); });
