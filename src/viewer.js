@@ -36,6 +36,7 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false, head
         <button class="ibtn sm" data-a="prev" aria-label="Previous move">${ic(ChevronLeft)}</button>
         <button class="ibtn sm" data-a="play" aria-label="Play">${ic(Play)}</button>
         <button class="ibtn sm" data-a="next" aria-label="Next move">${ic(ChevronRight)}</button>
+        <span class="pl-info"></span>
         <span class="pl-pos"></span>
       </div>
     </div></div>`;

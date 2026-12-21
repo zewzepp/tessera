@@ -331,3 +331,28 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .sheet.an .btn { min-height: 36px; }
 .sheet.an .btns { margin-top: 6px; }
 .sheet.an #recN { margin-top: 4px; }
+
+/* compact tabs with equal line weight */
+.tabs { width: 134px; gap: 2px; padding: 2px; }
+.tabs::before { top: 2px; bottom: 2px; left: 2px; width: calc((100% - 8px) / 3); }
+.tabs[data-v='solves']::before { transform: translateX(calc(100% + 2px)); }
+.tabs[data-v='cross']::before { transform: translateX(calc(200% + 4px)); }
+#root .tabs svg[stroke] { width: 18px; height: 18px; stroke-width: 2.4; }
+/* time sits in the true middle of the screen */
+.pad { position: fixed; inset: 0; pointer-events: none; }
+.pad::before { content: ''; flex: none; height: 23px; }
+#vTimer.enter { animation-name: fade; }
+@keyframes fade { from { opacity: 0; } }
+/* solve details fit without scrolling */
+.sheet.solve .sheet-b { overflow: hidden; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.sheet.solve .big { font-size: 32px; line-height: 38px; margin: 0; }
+.sheet.solve .scr-mini { margin-top: 6px; }
+.sheet.solve .seg.wide { margin: 8px 0; }
+.sheet.solve .btns { gap: 8px; }
+/* bigger analysis window */
+.sheet.dlg.an { width: min(94vw, 580px); height: min(98dvh, 520px); max-height: 98dvh; }
+.sheet.an .sheet-h { padding-top: 4px; }
+.sheet.an .inp { margin-top: 0; }
+.pl-info { margin-left: auto; font: 500 11px/16px var(--sans); color: var(--tx2); white-space: nowrap; }
+.pl-info + .pl-pos { margin-left: 8px; }
+#vTimer .dock { margin-top: auto; } /* the pad no longer takes up room */

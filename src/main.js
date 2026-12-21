@@ -33,7 +33,7 @@ $('#app').innerHTML = `
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
     <button class="sess panel" id="bSess" aria-label="Choose session"><span class="badge" id="evName"></span><span id="sessName" class="sname"></span>${ic(ChevronDown, 16)}</button>
-    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tCross" aria-label="Cross trainer"><svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path d="M6.5 1h5v5.5H17v5h-5.5V17h-5v-5.5H1v-5h5.5z"/></svg></button></nav>
+    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tCross" aria-label="Cross trainer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="tools">
@@ -430,8 +430,7 @@ function openDetail(i) {
     <p class="note">${new Date(s.ts).toLocaleString()}${phases ? `<br>Phases ${phases}` : ''}</p>
     <p class="scr-mini">${esc(s.scr || '')}</p>
     <div class="seg wide" id="pen">${pen(2000, '+2')}${pen(-1, 'DNF')}</div>
-    <div class="btns"><button class="btn" id="an"${canAnalyze ? '' : ' disabled'}>Analyze scramble</button></div>
-    <div class="btns"><button class="btn" id="cp">Copy scramble</button><button class="btn danger" id="del">Delete</button></div>`, (h) => {
+    <div class="btns"><button class="btn" id="an"${canAnalyze ? '' : ' disabled'}>Analyze scramble</button><button class="btn" id="cp">Copy scramble</button><button class="btn danger" id="del">Delete</button></div>`, (h) => {
     $('#pen', h).onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       const v = +b.dataset.v;
@@ -446,7 +445,7 @@ function openDetail(i) {
     $('#an', h).onclick = () => openAnalysis(i);
     $('#cp', h).onclick = async () => { try { await navigator.clipboard.writeText(s.scr || ''); toast('Scramble copied'); } catch { toast('Copy failed'); } };
     $('#del', h).onclick = () => { sess().solves.splice(i, 1); save(); closeSheet(); refreshData(); };
-  });
+  }, 'solve');
 }
 
 function openAnalysis(i) {
@@ -454,8 +453,7 @@ function openAnalysis(i) {
   const scr = s.scr.trim().split(/\s+/);
   const words = (t) => t.trim().split(/\s+/).filter(Boolean);
   sheet('Scramble analysis', `<div id="plHost"></div>
-    <label class="lbl" for="rec">Your solution</label>
-    <input class="inp" id="rec" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="R U R' U' ..." value="${esc(s.rec || '')}">
+    <input class="inp" id="rec" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your solution" placeholder="Your solution: R U R' U' ..." value="${esc(s.rec || '')}">
     <p class="note" id="recN"></p>
     <div class="btns"><button class="btn" id="back">Back to solve</button></div>`, (h) => {
     const rec = $('#rec', h);
@@ -468,7 +466,7 @@ function openAnalysis(i) {
       let at = 0;
       for (const g of stages) { labels[at] = `${g.label} · ${g.moves.filter((m) => !/^[xyz]/.test(m)).length}`; at += g.moves.length; }
     };
-    let labels = {};
+    let labels = {}, info = '';
     if (n === 3) solveCross3();
     const build = () => {
       const w = words(rec.value), ok = w.filter(isMove), bad = w.filter((x) => !isMove(x));
@@ -479,14 +477,17 @@ function openAnalysis(i) {
       $('#recN', h).textContent = [
         bad.length && `Skipped ${bad.join(' ')}. Only face turns (U R F D L B, ' and 2) are supported.`,
         ok.length && !isSolved(end) && 'This solution leaves the cube unsolved.',
-        !ok.length && (auto ? `${n === 3 ? 'CFOP' : 'Solver'}: ${auto.filter((m) => !/^[xyz]/.test(m)).length} moves` : failed ? 'Solver unavailable' : 'Solving…'),
       ].filter(Boolean).join(' ');
+      info = ok.length ? '' : auto ? `${n === 3 ? 'CFOP' : 'Solver'} · ${auto.filter((m) => !/^[xyz]/.test(m)).length} moves` : failed ? 'Solver unavailable' : 'Solving…';
+      const el = $('.pl-info', h);
+      if (el) el.textContent = info;
       return moves.map((tok, j) => ({ tok, kind: 'sol', label: ok.length ? '' : labels[j] }));
     };
     const neutral = D.settings.crossMode === 'neutral';
     const extra = n === 3 ? `<div class="hint-seg" role="group" aria-label="Cross colour">
       <button data-m="white" aria-pressed="${!neutral}">White</button><button data-m="neutral" aria-pressed="${neutral}">Neutral</button></div>` : '';
     pl = createPlayer($('#plHost', h), { n, base: scr, steps: build(), extra });
+    $('.pl-info', h).textContent = info;
     $('#plHost', h).addEventListener('click', (e) => {
       const btn = e.target.closest('.hint-seg [data-m]');
       if (!btn) return;
