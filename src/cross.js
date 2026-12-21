@@ -36,11 +36,18 @@ const step = (code, tab) => {
   return ((tab[a] * 24 + tab[b]) * 24 + tab[c]) * 24 + tab[d];
 };
 
-const GOAL = enc([[0, -2, 2], [2, -2, 0], [0, -2, -2], [-2, -2, 0]].map((p) => index.get(key(p, [0, -1, 0]))));
-let dist = null;
-function table() {
-  if (dist) return dist;
-  dist = new Uint8Array(24 ** 4).fill(255);
+// goal state for the cross on any face: the 4 edges touching that face, each with its sticker pointing out of it
+const goalOf = (f) => {
+  const a = FACES[f];
+  return enc(states.map((st, i) => ({ st, i }))
+    .filter(({ st }) => st.p[0] * a[0] + st.p[1] * a[1] + st.p[2] * a[2] === 2 && st.nm.every((v, k) => v === a[k]))
+    .map(({ i }) => i));
+};
+const tables = {};
+function table(f) {
+  if (tables[f]) return tables[f];
+  const GOAL = goalOf(f);
+  const dist = tables[f] = new Uint8Array(24 ** 4).fill(255);
   const q = new Int32Array(200000);
   let h = 0, t = 0;
   dist[GOAL] = 0; q[t++] = GOAL;
@@ -54,11 +61,11 @@ function table() {
   return dist;
 }
 
-// Returns an array of move tokens, or null when the scramble has anything but plain face turns.
-export function solveCross(scramble) {
+// Returns an array of move tokens for the cross on face `f` (default D), or null when the scramble has anything but plain face turns.
+export function solveCross(scramble, f = 'D') {
   const toks = scramble.trim().split(/\s+/).filter(Boolean);
   if (!toks.length || !toks.every(isMove)) return null;
-  const d = table();
+  const d = table(f), GOAL = goalOf(f);
   let s = GOAL;
   for (const t of toks) s = step(s, MOVES.find((m) => m.name === t).tab);
   // `s` tracks where each cross edge went; solving means walking the distance table back to GOAL
@@ -70,4 +77,15 @@ export function solveCross(scramble) {
     out.push(m.name); s = step(s, m.tab); lastFace = m.face;
   }
   return out;
+}
+
+// Shortest cross over the given faces ('U' = white cross, 'UDFBRL' = colour neutral). Returns { face, moves } or null.
+export function bestCross(scramble, faces) {
+  let best = null;
+  for (const f of faces) {
+    const moves = solveCross(scramble, f);
+    if (!moves) return null;
+    if (!best || moves.length < best.moves.length) best = { face: f, moves };
+  }
+  return best;
 }

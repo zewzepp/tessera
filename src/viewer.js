@@ -1,9 +1,18 @@
 // Step-through cube player: interactive 3D cube + move chips + transport controls. Used by cross hint and scramble analysis.
 import { createElement, SkipBack, ChevronLeft, ChevronRight, Play, Pause } from 'lucide';
-import { solvedStickers, turn, invert } from './cube.js';
+import { solvedStickers, turn, invert, FACES } from './cube.js';
 import { createCube3D } from './cube3d.js';
 
-const CROSS_POS = new Set(['0,-2,2', '2,-2,0', '0,-2,-2', '-2,-2,0', '0,-2,0']);
+// the 4 edges + centre touching a face (corners have three non-zero coordinates)
+const crossPos = (f) => {
+  const a = FACES[f], out = new Set();
+  for (const x of [-2, 0, 2]) for (const y of [-2, 0, 2]) for (const z of [-2, 0, 2]) {
+    if (x * a[0] + y * a[1] + z * a[2] === 2 && [x, y, z].filter(Boolean).length <= 2) out.add([x, y, z].join());
+  }
+  return out;
+};
+// camera that looks at the face being solved
+const VIEW = { D: { pitch: -0.5 }, U: { pitch: 0.5 }, F: { pitch: 0.3 }, R: { pitch: 0.3 }, B: { pitch: 0.3, yaw: -0.52 + Math.PI }, L: { pitch: 0.3, yaw: -0.52 + Math.PI } };
 const ic = (node) => {
   const el = createElement(node);
   el.setAttribute('width', 16); el.setAttribute('height', 16); el.setAttribute('stroke-width', '1.5');
@@ -16,11 +25,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  *       dim (true: fade everything except the D cross pieces), head (small title above the moves)
  * returns { set(steps, keep), destroy() }
  */
-export function createPlayer(host, { n, base = [], steps = [], dim = false, head = '' }) {
+export function createPlayer(host, { n, base = [], steps = [], dim = false, head = '', face = 'D', extra = '' }) {
   host.innerHTML = `<div class="pl">
     <div class="pl-net"></div>
     <div class="pl-side">
-      ${head ? `<div class="pl-head">${esc(head)}</div>` : ''}
+      ${head ? `<div class="pl-head">${esc(head)}</div>` : ''}${extra}
       <div class="pl-seq" role="list"></div>
       <div class="pl-ctl">
         <button class="ibtn sm" data-a="reset" aria-label="Reset">${ic(SkipBack)}</button>
@@ -31,12 +40,13 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false, head
       </div>
     </div></div>`;
   const seq = host.querySelector('.pl-seq'), pos = host.querySelector('.pl-pos'), playBtn = host.querySelector('[data-a="play"]');
-  const cube = createCube3D(host.querySelector('.pl-net'), { n, dim, pitch: dim ? -0.5 : 0.5 });
+  const cross = dim ? crossPos(face) : null;
+  const cube = createCube3D(host.querySelector('.pl-net'), dim ? { n, dim, ...VIEW[face] } : { n, dim, pitch: 0.5 });
 
   let k = 0, timer = 0, list = steps;
   const stateAt = (i) => {
     const st = solvedStickers(n);
-    if (dim) for (const s of st) s.hl = CROSS_POS.has(s.p.join());
+    if (dim) for (const s of st) s.hl = cross.has(s.p.join());
     base.forEach((t) => turn(st, n, t));
     for (let j = 0; j < i; j++) turn(st, n, list[j].tok);
     return st;

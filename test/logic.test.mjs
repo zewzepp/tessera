@@ -86,6 +86,27 @@ test('cross solver puts the four D edges home, and the D-layer edges are fully s
   for (const s of edgeStickers) assert.equal(faceColour[s.nm.join()], s.c);
 });
 
+test('cross solver works on every face, and neutral picks the shortest', async () => {
+  const { solveCross, bestCross } = await import('../src/cross.js');
+  const { solvedStickers, turn, FACES } = await import('../src/cube.js');
+  const scr = "R' F2 U B D2 L R2 U' F' D B2 L2 U2 R F D' L' B R2 U";
+  for (const f of 'UDFBRL') {
+    const sol = solveCross(scr, f), a = FACES[f];
+    const st = solvedStickers(3);
+    for (const t of [...scr.split(' '), ...sol]) assert.ok(turn(st, 3, t));
+    // the 4 edge pieces on face f must have their f-sticker on face f and the side sticker under the matching centre
+    const edges = st.filter((s) => s.p.filter(Boolean).length === 2 && s.p[0] * a[0] + s.p[1] * a[1] + s.p[2] * a[2] === 2);
+    assert.equal(edges.length, 8);
+    for (const s of edges) {
+      const face = Object.keys(FACES).find((k) => FACES[k].every((v, i) => v === s.nm[i]));
+      const centre = st.find((c) => c.p.filter(Boolean).length === 1 && c.nm.join() === s.nm.join());
+      assert.equal(s.c, centre.c, f + ' cross sticker on ' + face);
+    }
+  }
+  const best = bestCross(scr, 'UDFBRL');
+  for (const f of 'UDFBRL') assert.ok(best.moves.length <= solveCross(scr, f).length);
+});
+
 test('cross solver rejects scrambles it cannot read and handles solved cross', async () => {
   const { solveCross } = await import('../src/cross.js');
   assert.equal(solveCross('R Uw F'), null);

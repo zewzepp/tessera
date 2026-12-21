@@ -2,7 +2,10 @@ package com.subzero.timer;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowManager;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -12,6 +15,14 @@ public class MainActivity extends BridgeActivity {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    // edge to edge: the web view fills the whole screen, including the camera cutout side
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+    View content = findViewById(android.R.id.content);
+    ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
+      Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+      v.setPadding(0, 0, 0, ime.bottom); // only the keyboard shrinks the view
+      return insets; // cutout insets still reach the web view as env(safe-area-inset-*)
+    });
     // draw behind the camera cutout
     if (Build.VERSION.SDK_INT >= 28) {
       WindowManager.LayoutParams lp = getWindow().getAttributes();

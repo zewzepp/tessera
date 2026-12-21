@@ -19,8 +19,8 @@ const mul = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
 /** returns { set(stickers), turn(stickers, tok, ms), destroy() } */
-export function createCube3D(host, { n, dim = false, pitch = 0.5 }) {
-  const DEF = { yaw: -0.52, pitch };
+export function createCube3D(host, { n, dim = false, pitch = 0.5, yaw = -0.52 }) {
+  const DEF = { yaw, pitch };
   const cv = document.createElement('canvas');
   cv.className = 'cube3d';
   cv.setAttribute('role', 'img');

@@ -9,7 +9,7 @@ import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet
 import { val, fmt, solveStr, summary, subOf } from './stats.js';
 import { take } from './scramble.js';
 import { cubeNet, isMove, invert, isSolved, applyScramble, turn } from './cube.js';
-import { solveCross } from './cross.js';
+import { bestCross } from './cross.js';
 import { createPlayer } from './viewer.js';
 import { brightness } from './tone.js';
 
@@ -200,6 +200,7 @@ const T = { mode: 'idle', touch: 'none', swallow: false, start: 0, insStart: 0, 
 
 function down(e) {
   e.preventDefault();
+  setHint(false); // never start (or arm) the timer behind an open, dimmed hint
   if (T.mode === 'running') {
     const P = D.settings.phases;
     if (P > 1 && T.splits.length < P - 1) {
@@ -305,22 +306,34 @@ $('#bInsp').onclick = () => {
 /* ---------- cross hint ---------- */
 const hintEl = $('#hint'), bHint = $('#bHint');
 let hintOpen = false, hintPl = null;
+const CROSS_NAME = { U: 'White', D: 'Yellow', F: 'Green', B: 'Blue', R: 'Red', L: 'Orange' };
 function renderHint() {
   const body = $('#hintBody');
   hintPl?.destroy(); hintPl = null;
   if (!cur.text || $('#scrText').classList.contains('loading')) { body.innerHTML = '<p class="note">Waiting for the scramble</p>'; return; }
-  const sol = event().n === 3 ? solveCross(cur.text) : null;
-  if (!sol) { body.innerHTML = '<p class="note">Cross hints need a 3×3 scramble made of plain face turns.</p>'; return; }
-  const head = sol.length ? `Cross hint · ${sol.length} ${sol.length === 1 ? 'move' : 'moves'} on D` : 'Cross already solved';
-  hintPl = createPlayer(body, { n: 3, base: cur.text.trim().split(/\s+/), steps: sol.map((tok) => ({ tok, kind: 'sol' })), dim: true, head });
+  const neutral = D.settings.crossMode === 'neutral';
+  const r = event().n === 3 ? bestCross(cur.text, neutral ? 'UDFBRL' : 'U') : null;
+  if (!r) { body.innerHTML = '<p class="note">Cross hints need a 3×3 scramble made of plain face turns.</p>'; return; }
+  const name = CROSS_NAME[r.face], n = r.moves.length;
+  const head = n ? `${name} cross · ${n} ${n === 1 ? 'move' : 'moves'}` : `${name} cross already solved`;
+  const extra = `<div class="hint-seg" role="group" aria-label="Cross colour">
+    <button data-m="white" aria-pressed="${!neutral}">White</button><button data-m="neutral" aria-pressed="${neutral}">Neutral</button></div>`;
+  hintPl = createPlayer(body, { n: 3, base: cur.text.trim().split(/\s+/), steps: r.moves.map((tok) => ({ tok, kind: 'sol' })), dim: true, head, face: r.face, extra });
 }
-bHint.onclick = () => {
-  hintOpen = !hintOpen;
+$('#hintBody').addEventListener('click', (e) => {
+  const m = e.target.closest('.hint-seg [data-m]')?.dataset.m;
+  if (!m || m === D.settings.crossMode) return;
+  D.settings.crossMode = m; save(); renderHint();
+});
+function setHint(open) {
+  if (open === hintOpen) return;
+  hintOpen = open;
   hintEl.setAttribute('aria-hidden', !hintOpen); bHint.setAttribute('aria-expanded', hintOpen); bHint.classList.toggle('active', hintOpen);
   root.classList.toggle('hinting', hintOpen);
   if (hintOpen) renderHint();
   else setTimeout(() => { if (!hintOpen) { hintPl?.destroy(); hintPl = null; } }, 400);
-};
+}
+bHint.onclick = () => setHint(!hintOpen);
 
 /* ---------- cube zoom ---------- */
 const zoom = $('#zoom'), netEl = $('#net');
@@ -430,7 +443,7 @@ function openAnalysis(i) {
   const scr = s.scr.trim().split(/\s+/);
   const words = (t) => t.trim().split(/\s+/).filter(Boolean);
   sheet('Scramble analysis', `<div id="plHost"></div>
-    <label class="lbl" for="rec">Your solution (optional)</label>
+    <label class="lbl" for="rec">Your solution</label>
     <input class="inp" id="rec" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="R U R' U' ..." value="${esc(s.rec || '')}">
     <p class="note" id="recN"></p>
     <div class="btns"><button class="btn" id="back">Back to solve</button></div>`, (h) => {
@@ -443,7 +456,6 @@ function openAnalysis(i) {
       moves.forEach((t) => turn(end, n, t));
       $('#recN', h).textContent = [
         bad.length && `Skipped ${bad.join(' ')}. Only face turns (U R F D L B, ' and 2) are supported.`,
-        !ok.length && 'No solution entered, so this undoes the scramble.',
         ok.length && !isSolved(end) && 'This solution leaves the cube unsolved.',
       ].filter(Boolean).join(' ');
       return moves.map((tok) => ({ tok, kind: 'sol' }));
@@ -451,7 +463,7 @@ function openAnalysis(i) {
     const pl = createPlayer($('#plHost', h), { n, base: scr, steps: build() });
     rec.addEventListener('input', () => { s.rec = rec.value.trim(); save(); pl.set(build(), true); });
     $('#back', h).onclick = () => { pl.destroy(); openDetail(i); };
-  }, 'dlg');
+  }, 'dlg an');
 }
 
 /* ---------- navigation ---------- */
@@ -586,9 +598,15 @@ $('#bSet').onclick = () => {
   });
 };
 
+let themeT = 0;
 function applySettings() {
   const st = D.settings, r = document.documentElement;
-  r.dataset.theme = st.dark ? 'dark' : 'light';
+  const theme = st.dark ? 'dark' : 'light';
+  if (r.dataset.theme && r.dataset.theme !== theme) {
+    r.classList.add('theming'); clearTimeout(themeT);
+    themeT = setTimeout(() => r.classList.remove('theming'), 500);
+  }
+  r.dataset.theme = theme;
   r.style.setProperty('--dim', st.dim / 100);
   r.style.setProperty('--bgblur', st.blur + 'px');
   applyTone();
