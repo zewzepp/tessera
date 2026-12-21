@@ -124,3 +124,24 @@ test('undoing a scramble with invert() restores the cube, isSolved tells', async
     assert.equal(isSolved(st), true);
   }
 });
+
+test('level scrambles, bottom-face hint and cross+2 are correct', async () => {
+  const { levelScramble, solveCross, onBottom } = await import('../src/cross.js');
+  const { solveXCross } = await import('../src/xcross.js');
+  const { turn } = await import('../src/cube.js');
+  const base = "R' F2 U B D2 L R2 U' F' D B2 L2 U2 R F D' L' B R2 U".split(' ');
+  // number of solved non-centre pieces in the white layer and middle edges
+  const solvedPieces = (moves) => {
+    const st = solvedStickers(3), start = st.map((s) => s.p.join() + s.nm.join());
+    moves.forEach((t) => turn(st, 3, t));
+    const ok = {};
+    st.forEach((s, i) => { const k = start[i].split(/(?<=^-?\d,-?\d,-?\d)/)[0]; ok[k] = (ok[k] ?? true) && s.p.join() + s.nm.join() === start[i]; });
+    return ok;
+  };
+  for (let l = 1; l <= 8; l++) assert.equal(solveCross(levelScramble(l, base).join(' '), 'U').length, l);
+  const scr = levelScramble(4, base), sol = solveXCross(scr, 2), ok = solvedPieces([...scr, ...sol]);
+  for (const k of ['2,2,0', '-2,2,0', '0,2,2', '0,2,-2']) assert.ok(ok[k]);
+  assert.ok(['2,2,2', '-2,2,2', '-2,2,-2', '2,2,-2'].filter((k) => ok[k] && ok[k.replace(',2,', ',0,')]).length >= 2);
+  assert.equal(onBottom('U', ['U', 'R'])[0], 'z2');
+  assert.deepEqual(onBottom('U', ['U', 'R']).slice(1), ['D', 'L']);
+});

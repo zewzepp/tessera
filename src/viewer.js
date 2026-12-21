@@ -25,7 +25,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  *       dim (true: fade everything except the D cross pieces), head (small title above the moves)
  * returns { set(steps, keep), destroy() }
  */
-export function createPlayer(host, { n, base = [], steps = [], dim = false, head = '', face = 'D', extra = '' }) {
+export function createPlayer(host, { n, base = [], steps = [], dim = false, head = '', face = 'D', look, extra = '' }) {
   host.innerHTML = `<div class="pl">
     <div class="pl-net"></div>
     <div class="pl-side">
@@ -41,7 +41,7 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false, head
     </div></div>`;
   const seq = host.querySelector('.pl-seq'), pos = host.querySelector('.pl-pos'), playBtn = host.querySelector('[data-a="play"]');
   const cross = dim ? crossPos(face) : null;
-  const cube = createCube3D(host.querySelector('.pl-net'), dim ? { n, dim, ...VIEW[face] } : { n, dim, pitch: 0.5 });
+  const cube = createCube3D(host.querySelector('.pl-net'), { n, dim, ...(look || dim ? VIEW[look || face] : { pitch: 0.5 }) });
 
   let k = 0, timer = 0, list = steps;
   const stateAt = (i) => {
@@ -79,7 +79,7 @@ export function createPlayer(host, { n, base = [], steps = [], dim = false, head
       || '<span class="note">No moves</span>';
     go(keep ? Math.min(k, list.length) : 0);
   }
-  host.addEventListener('click', (e) => {
+  host.firstElementChild.addEventListener('click', (e) => {
     const c = e.target.closest('.mvc');
     if (c) { stop(); return go(+c.dataset.i + 1); }
     const a = e.target.closest('[data-a]')?.dataset.a;

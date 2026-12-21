@@ -39,3 +39,11 @@ export function take(ev) {
   p.then(() => { if (!cache[ev.id]) cache[ev.id] = gen(ev); });
   return p;
 }
+
+// Near-optimal full solution (two-phase solver from cubing.js, usually about 20 moves on 3x3).
+export async function solveScramble(n, scramble) {
+  const [{ puzzles }, search] = await Promise.all([import('cubing/puzzles'), import('cubing/search')]);
+  const kp = await puzzles[n === 3 ? '3x3x3' : '2x2x2'].kpuzzle();
+  const solve = n === 3 ? search.experimentalSolve3x3x3IgnoringCenters : search.experimentalSolve2x2x2;
+  return (await solve(kp.defaultPattern().applyAlg(scramble))).toString().split(/\s+/).filter(Boolean);
+}

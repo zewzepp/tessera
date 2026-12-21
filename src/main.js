@@ -4,14 +4,15 @@ import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb } from 'lucide';
+import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, List } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
 import { val, fmt, solveStr, summary, subOf } from './stats.js';
-import { take } from './scramble.js';
-import { cubeNet, isMove, invert, isSolved, applyScramble, turn } from './cube.js';
-import { bestCross } from './cross.js';
+import { take, solveScramble } from './scramble.js';
+import { cubeNet, isMove, isSolved, applyScramble, turn } from './cube.js';
+import { bestCross, onBottom } from './cross.js';
 import { createPlayer } from './viewer.js';
-import { brightness } from './tone.js';
+import { sampler } from './tone.js';
+import { createTrainer } from './trainer.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const ic = (node, size = 18) => {
@@ -31,7 +32,7 @@ $('#app').innerHTML = `
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
     <button class="sess panel" id="bSess" aria-label="Choose session"><span class="badge" id="evName"></span><span id="sessName" class="sname"></span>${ic(ChevronDown, 16)}</button>
-    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on">Timer</button><button id="tSolves">Solves</button></nav>
+    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tCross" aria-label="Cross trainer"><svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path d="M6.5 1h5v5.5H17v5h-5.5V17h-5v-5.5H1v-5h5.5z"/></svg></button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="tools">
@@ -49,6 +50,7 @@ $('#app').innerHTML = `
     </section>
   </div>
   <div id="vSolves" class="view" hidden></div>
+  <div id="vCross" class="view" hidden></div>
 </div>
 <div id="host"></div>
 <div id="menu"></div>
@@ -148,6 +150,7 @@ function renderScramble() {
   st.style.fontSize = f + 'px'; st.style.lineHeight = Math.round(f * 1.4) + 'px';
   st.innerHTML = `<div class="sl" style="gap:${gap.toFixed(1)}px">${toks.map(moveHtml).join('')}</div>`;
   st.setAttribute('aria-label', cur.text);
+  applyTone();
 }
 async function loadScramble() {
   const my = ++tok, ev = event(), st = $('#scrText');
@@ -199,8 +202,8 @@ function refreshData() { refreshHeader(); refreshStats(); if (S.view === 'solves
 const T = { mode: 'idle', touch: 'none', swallow: false, start: 0, insStart: 0, pen: 0, splits: [], raf: 0, ht: 0 };
 
 function down(e) {
-  e.preventDefault();
-  setHint(false); // never start (or arm) the timer behind an open, dimmed hint
+  const hinted = hintOpen;
+  setHint(false);
   if (T.mode === 'running') {
     const P = D.settings.phases;
     if (P > 1 && T.splits.length < P - 1) {
@@ -210,6 +213,7 @@ function down(e) {
     }
     stop(); T.swallow = true; return;
   }
+  if (hinted) return; // the first tap only closes the hint
   if (T.touch !== 'none') return;
   T.touch = 'arming';
   root.classList.add('arming');
@@ -227,9 +231,13 @@ function release(cancel) {
   if (was !== 'ready' || cancel) return;
   if (T.mode === 'idle' && D.settings.inspection > 0) inspect(); else run();
 }
-pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture?.(e.pointerId); down(e); });
-pad.addEventListener('pointerup', () => release(false));
-pad.addEventListener('pointercancel', () => release(true));
+// any empty spot on the timer screen is the timer pad
+root.addEventListener('pointerdown', (e) => {
+  if (T.mode !== 'running' && (S.view !== 'timer' || e.target.closest('button, nav, .dc, .hint, .scr-mid'))) return;
+  e.preventDefault(); down(e);
+});
+addEventListener('pointerup', () => release(false));
+addEventListener('pointercancel', () => release(true));
 
 function inspect() {
   T.mode = 'inspect'; T.insStart = performance.now();
@@ -248,7 +256,7 @@ function inspect() {
 function cancelInspect() {
   if (T.mode !== 'inspect') return;
   cancelAnimationFrame(T.raf); T.mode = 'idle'; root.classList.remove('inspecting');
-  timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
+  timeEl.textContent = fmt(0, dec()); subEl.textContent = '';
 }
 function run() {
   let pen = 0;
@@ -286,7 +294,6 @@ function stop() {
   retrig(timeEl, isPb ? 'pb' : 'pop');
   refreshData(); loadScramble();
 }
-const idleHint = () => (D.settings.inspection > 0 ? 'Hold, release to start inspection' : 'Hold, release to start');
 
 $('#bNew').onclick = () => { cancelInspect(); loadScramble(); };
 function refreshInsp() {
@@ -299,7 +306,7 @@ $('#bInsp').onclick = () => {
   if (T.mode !== 'idle') return;
   const st = D.settings;
   if (st.inspection > 0) { st.inspLast = st.inspection; st.inspection = 0; } else st.inspection = st.inspLast || 15;
-  save(); refreshInsp(); subEl.textContent = idleHint();
+  save(); refreshInsp(); subEl.textContent = '';
   toast(st.inspection ? `Inspection ${st.inspection} s` : 'Inspection off');
 };
 
@@ -314,11 +321,11 @@ function renderHint() {
   const neutral = D.settings.crossMode === 'neutral';
   const r = event().n === 3 ? bestCross(cur.text, neutral ? 'UDFBRL' : 'U') : null;
   if (!r) { body.innerHTML = '<p class="note">Cross hints need a 3×3 scramble made of plain face turns.</p>'; return; }
-  const name = CROSS_NAME[r.face], n = r.moves.length;
+  const name = CROSS_NAME[r.face], n = r.moves.length, sol = onBottom(r.face, r.moves);
   const head = n ? `${name} cross · ${n} ${n === 1 ? 'move' : 'moves'}` : `${name} cross already solved`;
   const extra = `<div class="hint-seg" role="group" aria-label="Cross colour">
     <button data-m="white" aria-pressed="${!neutral}">White</button><button data-m="neutral" aria-pressed="${neutral}">Neutral</button></div>`;
-  hintPl = createPlayer(body, { n: 3, base: cur.text.trim().split(/\s+/), steps: r.moves.map((tok) => ({ tok, kind: 'sol' })), dim: true, head, face: r.face, extra });
+  hintPl = createPlayer(body, { n: 3, base: cur.text.trim().split(/\s+/), steps: sol.map((tok) => ({ tok, kind: 'sol' })), dim: true, head, face: r.face, look: 'D', extra });
 }
 $('#hintBody').addEventListener('click', (e) => {
   const m = e.target.closest('.hint-seg [data-m]')?.dataset.m;
@@ -382,6 +389,7 @@ function renderSolves() {
     ${S.selMode ? `<div class="sol-actions"><button class="pill panel" id="selAll">Select all</button><button class="ibtn sm panel" id="selDel" aria-label="Delete selected" ${n ? '' : 'disabled'}>${ic(Trash2, 16)}</button></div>` : ''}</div>
     <div class="list">${rows || '<div class="empty">No solves yet</div>'}</div>`;
   $('.list', vS).scrollTop = top;
+  applyTone();
 }
 let lp = 0, lpFired = false;
 vS.addEventListener('pointerdown', (e) => {
@@ -448,43 +456,49 @@ function openAnalysis(i) {
     <p class="note" id="recN"></p>
     <div class="btns"><button class="btn" id="back">Back to solve</button></div>`, (h) => {
     const rec = $('#rec', h);
+    let auto = null, failed = false, pl = null;
     const build = () => {
       const w = words(rec.value), ok = w.filter(isMove), bad = w.filter((x) => !isMove(x));
-      // starts on the scrambled cube; plays the typed solution, or the scramble undone when none is typed
-      const moves = ok.length ? ok : [...scr].reverse().map(invert);
+      // starts on the scrambled cube; plays the typed solution, or the solver's when none is typed
+      const moves = ok.length ? ok : auto || [];
       const end = applyScramble(n, s.scr);
       moves.forEach((t) => turn(end, n, t));
       $('#recN', h).textContent = [
         bad.length && `Skipped ${bad.join(' ')}. Only face turns (U R F D L B, ' and 2) are supported.`,
         ok.length && !isSolved(end) && 'This solution leaves the cube unsolved.',
+        !ok.length && (auto ? `Solver: ${auto.length} moves` : failed ? 'Solver unavailable' : 'Solving…'),
       ].filter(Boolean).join(' ');
       return moves.map((tok) => ({ tok, kind: 'sol' }));
     };
-    const pl = createPlayer($('#plHost', h), { n, base: scr, steps: build() });
+    pl = createPlayer($('#plHost', h), { n, base: scr, steps: build() });
+    solveScramble(n, s.scr).then((m) => { auto = m; }, () => { failed = true; }).then(() => { if (rec.isConnected) pl.set(build(), true); });
     rec.addEventListener('input', () => { s.rec = rec.value.trim(); save(); pl.set(build(), true); });
     $('#back', h).onclick = () => { pl.destroy(); openDetail(i); };
   }, 'dlg an');
 }
 
 /* ---------- navigation ---------- */
+const trainer = createTrainer($('#vCross'), { menu: openMenu, chevron: ic(ChevronDown, 16), changed: () => applyTone() });
+const VIEWS = { timer: ['#vTimer', '#tTimer'], solves: ['#vSolves', '#tSolves'], cross: ['#vCross', '#tCross'] };
 function showView(v) {
-  if (v === S.view) return;
+  if (v === S.view || T.mode !== 'idle') return;
   S.view = v;
-  $('#vTimer').hidden = v !== 'timer'; vS.hidden = v !== 'solves';
+  for (const [k, [view, tab]] of Object.entries(VIEWS)) { $(view).hidden = k !== v; $(tab).classList.toggle('on', k === v); }
   $('.tabs').dataset.v = v;
-  $('#tTimer').classList.toggle('on', v === 'timer'); $('#tSolves').classList.toggle('on', v === 'solves');
+  setHint(false);
   if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); }
-  retrig(v === 'timer' ? $('#vTimer') : vS, 'enter');
+  if (v === 'cross') trainer.show(); else trainer.hide();
+  retrig($(VIEWS[v][0]), 'enter');
+  applyTone();
 }
-$('#tTimer').onclick = () => showView('timer');
-$('#tSolves').onclick = () => showView('solves');
+for (const [k, [, tab]] of Object.entries(VIEWS)) $(tab).onclick = () => showView(k);
 
 function switchSession(id) {
   const s = D.sessions.find((x) => x.id === id); if (!s) return;
   const evChanged = s.event !== D.event;
   D.event = s.event; D.current = id; D.last[s.event] = id; save();
   S.sel.clear(); S.selMode = false; cancelInspect();
-  timeEl.textContent = fmt(0, dec()); subEl.textContent = idleHint();
+  timeEl.textContent = fmt(0, dec()); subEl.textContent = '';
   refreshData();
   if (evChanged) loadScramble();
 }
@@ -570,7 +584,7 @@ $('#bSet').onclick = () => {
           D.settings[k] = v; dd.firstElementChild.textContent = label;
           save(); applySettings();
           if (k === 'decimals') refreshData();
-          if (k === 'inspection') { subEl.textContent = idleHint(); refreshInsp(); }
+          if (k === 'inspection') { subEl.textContent = ''; refreshInsp(); }
           if (k === 'scrSize') renderScramble();
         });
         return;
@@ -617,32 +631,33 @@ function applySettings() {
   }
 }
 
-/* UI text follows the background: light text on dark backdrops, dark on bright ones (with hysteresis so video doesn't flicker) */
-let bright = null, tone = 'light', toneT = 0;
+/* each control picks light or dark text from the part of the background behind it */
+const TONED = '#bSet, #bSess, .tabs, #bInsp, #bHint, .scr-mid, .mv, #bNew, #time, #sub, #cStats, #cAvg, .stat, .sol-head, .row, .ct-scr, .ct-lv, .ct-ext, [data-c="hint"], .ct-time, .ct-r';
+let toneT = 0;
 function applyTone() {
-  const st = D.settings;
-  if (bright == null) tone = st.dark ? 'light' : 'dark';
-  else {
-    const dim = st.dim / 100, eff = bright * (1 - dim) + 0.04 * dim;
-    tone = eff > (tone === 'dark' ? 0.42 : 0.52) ? 'dark' : 'light';
-  }
-  root.dataset.text = tone;
+  const st = D.settings, el = $('#bg video, #bg img'), read = el && sampler(el);
+  const base = st.dark ? 'light' : 'dark';
+  const toneOf = (node) => {
+    const l = read && read(node.getBoundingClientRect());
+    if (l == null) return base;
+    const eff = l * (1 - st.dim / 100) + 0.04 * (st.dim / 100);
+    const was = node.dataset.text; // hysteresis so video doesn't flicker
+    return eff > (was === 'dark' ? 0.42 : was === 'light' ? 0.5 : 0.46) ? 'dark' : 'light';
+  };
+  root.dataset.text = toneOf(root);
+  root.querySelectorAll(TONED).forEach((n) => { if (n.offsetParent) n.dataset.text = toneOf(n); });
 }
 function watchBg() {
-  clearInterval(toneT); toneT = 0; bright = null;
+  clearInterval(toneT); toneT = 0;
   const el = $('#bg video, #bg img');
   if (el) {
-    const read = () => {
-      const b = brightness(el);
-      if (b != null) { bright = bright == null ? b : bright * 0.5 + b * 0.5; applyTone(); }
-    };
-    if (el.tagName === 'VIDEO') toneT = setInterval(() => { if (!document.hidden) read(); }, 400);
-    el.addEventListener('load', read, { once: true });
-    el.addEventListener('loadeddata', read, { once: true });
-    read();
+    el.addEventListener(el.tagName === 'VIDEO' ? 'loadeddata' : 'load', applyTone, { once: true });
+    if (el.tagName === 'VIDEO') toneT = setInterval(() => { if (!document.hidden) applyTone(); }, 400);
   }
   applyTone();
 }
+addEventListener('resize', () => applyTone());
+$('#app').addEventListener('animationend', () => applyTone()); // re-measure once things stop moving
 
 let bgUrl = '';
 async function loadBg() {
@@ -677,7 +692,7 @@ App.addListener('backButton', () => {
   else if (zoomOpen()) closeZoom();
   else if (sheetOpen()) closeSheet();
   else if (S.selMode) { S.sel.clear(); S.selMode = false; renderSolves(); }
-  else if (S.view === 'solves') showView('timer');
+  else if (S.view !== 'timer') showView('timer');
   else App.exitApp();
 }).catch(() => {});
 
@@ -689,7 +704,7 @@ ensureSession(D.event);
 applySettings();
 loadBg();
 timeEl.textContent = fmt(0, dec());
-subEl.textContent = idleHint();
+subEl.textContent = '';
 buildStats();
 refreshInsp();
 refreshData();

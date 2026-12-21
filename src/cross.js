@@ -1,5 +1,5 @@
 // Optimal cross solver (4 edges on the D face) for 3x3: BFS distance table, then greedy descent.
-import { FACES, cw, isMove } from './cube.js';
+import { FACES, ROT, cw, isMove, invert } from './cube.js';
 
 const LETTERS = 'URFDLB';
 const SUFFIX = ['', '2', "'"];
@@ -68,8 +68,12 @@ export function solveCross(scramble, f = 'D') {
   const d = table(f), GOAL = goalOf(f);
   let s = GOAL;
   for (const t of toks) s = step(s, MOVES.find((m) => m.name === t).tab);
-  // `s` tracks where each cross edge went; solving means walking the distance table back to GOAL
-  const out = [];
+  return walk(s, f);
+}
+
+// descend the distance table from state `s` to the solved cross
+function walk(s, f) {
+  const d = table(f), GOAL = goalOf(f), out = [];
   let lastFace = -1;
   while (s !== GOAL) {
     const here = d[s];
@@ -88,4 +92,36 @@ export function bestCross(scramble, faces) {
     if (!best || moves.length < best.moves.length) best = { face: f, moves };
   }
   return best;
+}
+
+// merge neighbouring turns of the same face (R R -> R2, R R' -> nothing)
+export function simplify(moves) {
+  const out = [], q = (m) => (m.endsWith('2') ? 2 : m.endsWith("'") ? 3 : 1);
+  for (const m of moves) {
+    if (out.at(-1)?.[0] !== m[0]) { out.push(m); continue; }
+    const t = (q(out.pop()) + q(m)) % 4;
+    if (t) out.push(m[0] + SUFFIX[t - 1]);
+  }
+  return out;
+}
+
+// rotate the cube so face `f` is on the bottom, and rename the moves to match
+const TO_D = { D: '', U: 'z2', F: "x'", B: 'x', R: 'z', L: "z'" };
+export function onBottom(f, moves) {
+  const r = TO_D[f];
+  if (!r) return moves;
+  const axis = FACES[ROT[r[0]]], t = r.endsWith('2') ? 2 : r.endsWith("'") ? 3 : 1;
+  return [r, ...moves.map((m) => {
+    let v = FACES[m[0]];
+    for (let k = 0; k < t; k++) v = cw(axis, v);
+    return Object.keys(FACES).find((n) => FACES[n].every((x, i) => x === v[i])) + m.slice(1);
+  })];
+}
+
+// Turn any scramble into one whose optimal white cross is exactly `level` moves.
+export function levelScramble(level, base) {
+  const d = table('U'), pool = [];
+  for (let c = 0; c < d.length; c++) if (d[c] === level) pool.push(c);
+  const target = walk(pool[(Math.random() * pool.length) | 0], 'U').reverse().map(invert);
+  return simplify([...base, ...solveCross(base.join(' '), 'U'), ...target]);
 }

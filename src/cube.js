@@ -22,6 +22,8 @@ export function solvedStickers(n) {
 }
 
 const MOVE = /^([URFDLB])(2|')?$/;
+export const TURN_RE = /^([URFDLBxyz])(2|')?$/; // face turns + whole-cube rotations
+export const ROT = { x: 'R', y: 'U', z: 'F' };
 export const MOVE_RE = MOVE;
 export const isMove = (tok) => MOVE.test(tok);
 export const invert = (tok) => (tok.endsWith("'") ? tok[0] : tok.endsWith('2') ? tok : tok + "'");
@@ -38,12 +40,12 @@ export function isSolved(st) {
 
 // Apply one face turn to a sticker list in place. Returns false for tokens it can't apply.
 export function turn(st, n, tok) {
-  const m = MOVE.exec(tok);
+  const m = TURN_RE.exec(tok);
   if (!m) return false;
-  const a = FACES[m[1]];
+  const whole = ROT[m[1]], a = FACES[whole || m[1]];
   const turns = m[2] === '2' ? 2 : m[2] === "'" ? 3 : 1;
   for (const s of st) {
-    if (dot(s.p, a) !== n - 1) continue;
+    if (!whole && dot(s.p, a) !== n - 1) continue;
     for (let i = 0; i < turns; i++) {
       s.p = cw(a, s.p);
       s.nm = cw(a, s.nm);
