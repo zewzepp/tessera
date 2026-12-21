@@ -318,3 +318,16 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .has-bg #root svg[stroke] { stroke-width: 2.2; }
 .has-bg .ready .time { opacity: 0.5; }
 .pl-stage { width: 100%; font: 600 11px/16px var(--sans); color: var(--tx3); }
+/* scramble analysis: everything stays put, only the move list scrolls */
+.sheet.dlg.an { height: min(96dvh, 460px); }
+.sheet.an .sheet-b { flex: 1; min-height: 0; display: flex; flex-direction: column; overscroll-behavior: contain; }
+.sheet.an .sheet-b > * { flex: none; }
+.sheet.an #plHost { flex: 1; min-height: 140px; display: flex; flex-direction: column; }
+.sheet.an .pl { flex: 1; min-height: 0; }
+.sheet.an .pl-side { min-height: 0; }
+.sheet.an .pl-side > * { flex: none; }
+.sheet.an #plHost .pl-seq { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; scrollbar-width: thin; }
+.sheet.an .inp { height: 36px; }
+.sheet.an .btn { min-height: 36px; }
+.sheet.an .btns { margin-top: 6px; }
+.sheet.an #recN { margin-top: 4px; }

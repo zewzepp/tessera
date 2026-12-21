@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -29,9 +32,23 @@ jobs:
       - run: cp resources/MainActivity.java android/app/src/main/java/com/subzero/timer/MainActivity.java
       - run: sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
       - run: npx cap sync android
+      - name: Same signing key on every build, so updates install over the old app
+        run: |
+          echo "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" | base64 -d > android/app/debug.keystore
+          cat >> android/app/build.gradle <<'EOG'
+          android {
+            signingConfigs { debug { storeFile file("debug.keystore") } }
+            defaultConfig { versionCode ${{ github.run_number }} }
+          }
+          EOG
       - run: cd android && chmod +x gradlew && for i in 1 2 3; do ./gradlew assembleDebug && break; [ $i = 3 ] && exit 1; sleep 30; done
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk SubZero.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SubZero
           path: SubZero.apk
+      - name: Publish the APK as a direct download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" SubZero.apk --target "$GITHUB_SHA" --title "SubZero build ${{ github.run_number }}" --notes "Automatic build" --latest
