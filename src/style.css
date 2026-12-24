@@ -325,7 +325,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ct-lv, .ct-scr, .ct-row .btn { border: 1px solid color-mix(in srgb, var(--tx) 40%, transparent); }
 .ct-row .btn { background: none; }
 .ct-ext .btn { padding: 0 4px; }
-.ct-row .btn[aria-pressed='true'], .ct-row .btn:active { background: var(--accent); color: var(--ink); }
+.ct-row .btn:active { background: var(--tint); }
+.ct-row .btn[aria-pressed='true'] { background: var(--accent); color: var(--ink); }
 .ct-r { flex: 1; min-width: 0; min-height: 0; }
 .ct-r .pl { flex-direction: column; height: 100%; gap: 6px; }
 .ct-r .pl-net { flex: 1; min-height: 0; width: 100%; max-width: none; aspect-ratio: auto; }
