@@ -4,9 +4,9 @@ import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, List } from 'lucide';
+import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, X, Plus, Lightbulb, Timer, List } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
-import { val, fmt, solveStr, summary, subOf } from './stats.js';
+import { val, fmt, solveStr, summary, ao, subOf } from './stats.js';
 import { take, solveScramble } from './scramble.js';
 import { cubeNet, isMove, isSolved, applyScramble, turn } from './cube.js';
 import { bestCross, onBottom } from './cross.js';
@@ -33,7 +33,7 @@ $('#app').innerHTML = `
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
     <button class="sess panel" id="bSess" aria-label="Choose session"><span class="badge" id="evName"></span><span id="sessName" class="sname"></span>${ic(ChevronDown, 16)}</button>
-    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tCross" aria-label="Cross trainer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></button></nav>
+    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tStats" aria-label="Stats"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg></button><button id="tCross" aria-label="Cross trainer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="tools">
@@ -51,6 +51,7 @@ $('#app').innerHTML = `
     </section>
   </div>
   <div id="vSolves" class="view" hidden></div>
+  <div id="vStats" class="view" hidden></div>
   <div id="vCross" class="view" hidden></div>
 </div>
 <div id="host"></div>
@@ -58,7 +59,7 @@ $('#app').innerHTML = `
 <div id="zoom"></div>`;
 
 const root = $('#root'), timeEl = $('#time'), subEl = $('#sub'), pad = $('#pad'), host = $('#host');
-const S = { view: 'timer', sel: new Set(), selMode: false };
+const S = { view: 'timer' };
 const dec = () => D.settings.decimals;
 
 /* ---------- sheets ---------- */
@@ -158,7 +159,10 @@ async function loadScramble() {
   st.textContent = 'Generating scramble…'; st.classList.add('loading'); st.style.fontSize = '';
   $('#net').classList.add('stale'); $('#scrNote').textContent = '';
   const r = await take(ev);
-  if (my !== tok) return;
+  if (my === tok) showScramble(r);
+}
+function showScramble(r) {
+  const ev = event(), st = $('#scrText');
   cur = r;
   st.classList.remove('loading');
   $('#net').innerHTML = ev.n === 2 || ev.n === 3 ? cubeNet(ev.n, r.text) : '';
@@ -197,7 +201,7 @@ function refreshStats() {
   setText($('#subV'), sub != null ? String(sub) : L.length < 10 ? `${L.length}/10` : '–');
 }
 
-function refreshData() { refreshHeader(); refreshStats(); if (S.view === 'solves') renderSolves(); }
+function refreshData() { refreshHeader(); refreshStats(); if (S.view === 'solves') renderSolves(); if (S.view === 'stats') renderStats(); }
 
 /* ---------- timer ---------- */
 const T = { mode: 'idle', touch: 'none', swallow: false, start: 0, insStart: 0, pen: 0, splits: [], raf: 0, ht: 0 };
@@ -379,47 +383,80 @@ zoom.onclick = closeZoom;
 
 /* ---------- solves view ---------- */
 const vS = $('#vSolves');
+// last 50 solves, oldest to newest: singles (faint), Ao5 trend (solid), best single (dot)
+function graph(L) {
+  const from = Math.max(0, L.length - 50);
+  const one = L.slice(from).map(val), avg = one.map((_, i) => ao(L.slice(0, from + i + 1), 5));
+  const ok = one.filter(Number.isFinite);
+  if (ok.length < 2) return '';
+  const min = Math.min(...ok), max = Math.max(...ok);
+  const x = (i) => ((i / (one.length - 1)) * 100).toFixed(2), y = (v) => (38 - ((v - min) / (max - min || 1)) * 36).toFixed(2);
+  const line = (a, c) => `<polyline class="${c}" points="${a.map((v, i) => (Number.isFinite(v) ? `${x(i)},${y(v)}` : '')).join(' ')}"/>`;
+  const best = one.indexOf(min);
+  return `<div class="axis"><span>${fmt(max, 1)}</span><span>${fmt(min, 1)}</span></div>
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Last ${one.length} solves with average of 5">
+    ${line(one, 'one')}${line(avg, 'avg')}<path class="pb" d="M${x(best)} ${y(min)}h0"/></svg>`;
+}
+const chip = (k, v) => `<div><span class="k">${k}</span><b class="v">${v}</b></div>`;
+const vT = $('#vStats');
+function renderStats() {
+  const L = sess().solves, d = dec(), sm = summary(L);
+  vT.innerHTML = `<div class="stat box">${chip('Mean', fmt(sm.mean, d))}</div><div class="stat box">${chip('Deviation', fmt(sm.dev, d))}</div>
+    <div class="stat box">${chip('Solves', sm.count)}</div><div class="stat box graph">${graph(L) || '<div class="empty">Two solves needed for a graph</div>'}</div>`;
+  applyTone();
+}
 function renderSolves() {
   const ins = S.fresh; S.fresh = false;
-  const old = $('.list', vS), top = old ? old.scrollTop : 0, L = sess().solves, d = dec(), n = S.sel.size, sm = summary(L);
-  const sumChips = [['Mean', fmt(sm.mean, d)], ['Deviation', fmt(sm.dev, d)], ['Solves', sm.count], ['Last 5', L.slice(-5).reverse().map((s) => solveStr(s, d)).join('  ') || '–']]
-    .map(([k, v]) => `<div class="stat panel"><span class="k">${k}</span><b class="v">${v}</b></div>`).join('');
+  const old = $('.list', vS), top = old ? old.scrollTop : 0, L = sess().solves, d = dec();
+  const last = L.slice(-5).reverse().map((s) => solveStr(s, d)).join(', ') || '–';
   const rows = L.map((s, i) => i).reverse().map((i) => {
     const s = L[i];
-    return `<button class="row${S.sel.has(i) ? ' sel' : ''}${ins && i === L.length - 1 ? ' ins' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
+    return `<button class="row${ins && i === L.length - 1 ? ' ins' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
   }).join('');
-  vS.innerHTML = `<div class="sum">${sumChips}</div><div class="sol-head"><span class="note">${n ? n + ' selected' : 'Tap a solve for details, hold to select'}</span>
-    ${S.selMode ? `<div class="sol-actions"><button class="pill panel" id="selAll">Select all</button><button class="ibtn sm panel" id="selDel" aria-label="Delete selected" ${n ? '' : 'disabled'}>${ic(Trash2, 16)}</button></div>` : ''}</div>
+  vS.innerHTML = `<div class="stat last">${chip('Last 5', last)}</div>
+    <div class="sol-head"><span class="note">Tap a solve for details, slide left to delete</span></div>
     <div class="list">${rows || '<div class="empty">No solves yet</div>'}</div>`;
   $('.list', vS).scrollTop = top;
   applyTone();
 }
-let lp = 0, lpFired = false;
+/* slide a row left to delete it */
+let sw = null, swiped = false;
 vS.addEventListener('pointerdown', (e) => {
-  const r = e.target.closest('.row'); if (!r) return;
-  lpFired = false;
-  lp = setTimeout(() => { lpFired = true; S.selMode = true; S.sel.add(+r.dataset.i); renderSolves(); }, 450);
+  swiped = false;
+  const row = e.target.closest('.row');
+  sw = row && e.isPrimary ? { row, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0 } : null;
 });
-['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach((t) => vS.addEventListener(t, () => clearTimeout(lp)));
-vS.addEventListener('click', (e) => {
-  if (e.target.closest('#selAll')) { sess().solves.forEach((_, i) => S.sel.add(i)); renderSolves(); return; }
-  if (e.target.closest('#selDel')) {
-    const n = S.sel.size;
-    confirmSheet('Delete solves', `Delete ${n} selected solve${n > 1 ? 's' : ''}? This cannot be undone.`, 'Delete', () => {
-      sess().solves = sess().solves.filter((_, i) => !S.sel.has(i));
-      S.sel.clear(); S.selMode = false; save(); refreshData();
-    });
-    return;
+vS.addEventListener('pointermove', (e) => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x;
+  if (!swiped) {
+    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - sw.y)) return;
+    swiped = true;
+    sw.row.setPointerCapture(sw.id);
+    sw.row.style.transition = 'none';
   }
-  const r = e.target.closest('.row'); if (!r) return;
-  if (lpFired) { lpFired = false; return; }
-  const i = +r.dataset.i;
-  if (S.selMode) {
-    S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i);
-    if (!S.sel.size) S.selMode = false;
-    renderSolves();
-  } else openDetail(i);
+  sw.dx = Math.min(0, dx);
+  sw.row.style.transform = `translateX(${sw.dx}px)`;
+  sw.row.classList.toggle('del', -sw.dx > sw.row.offsetWidth * 0.35);
 });
+const endSwipe = (e) => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const { row, dx } = sw;
+  sw = null;
+  if (!swiped) return;
+  row.style.transition = '';
+  if (e.type === 'pointerup' && -dx > row.offsetWidth * 0.35) {
+    sess().solves.splice(+row.dataset.i, 1); save(); refreshData(); toast('Solve deleted');
+  } else { row.style.transform = ''; row.classList.remove('del'); }
+};
+vS.addEventListener('pointerup', endSwipe);
+vS.addEventListener('pointercancel', endSwipe);
+vS.addEventListener('click', (e) => {
+  const r = e.target.closest('.row');
+  if (r && !swiped) openDetail(+r.dataset.i);
+});
+let scrollT = 0; // rows move over the background, so re-pick their colours after scrolling
+vS.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(applyTone, 80); }, true);
 
 function openDetail(i) {
   const s = sess().solves[i], d = dec(), ev = EVENTS.find((e) => e.id === sess().event);
@@ -430,7 +467,7 @@ function openDetail(i) {
     <p class="note">${new Date(s.ts).toLocaleString()}${phases ? `<br>Phases ${phases}` : ''}</p>
     <p class="scr-mini">${esc(s.scr || '')}</p>
     <div class="seg wide" id="pen">${pen(2000, '+2')}${pen(-1, 'DNF')}</div>
-    <div class="btns"><button class="btn" id="an"${canAnalyze ? '' : ' disabled'}>Analyze scramble</button><button class="btn" id="cp">Copy scramble</button><button class="btn danger" id="del">Delete</button></div>`, (h) => {
+    <div class="btns"><button class="btn" id="use"${s.scr ? '' : ' disabled'}>Use scramble</button><button class="btn" id="an"${canAnalyze ? '' : ' disabled'}>Analyze</button><button class="btn" id="cp">Copy</button><button class="btn danger" id="del">Delete</button></div>`, (h) => {
     $('#pen', h).onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       const v = +b.dataset.v;
@@ -442,6 +479,7 @@ function openDetail(i) {
       });
       $('.big', h).textContent = solveStr(s, d);
     };
+    $('#use', h).onclick = () => { tok++; closeSheet(); showView('timer'); showScramble({ text: s.scr, official: true }); };
     $('#an', h).onclick = () => openAnalysis(i);
     $('#cp', h).onclick = async () => { try { await navigator.clipboard.writeText(s.scr || ''); toast('Scramble copied'); } catch { toast('Copy failed'); } };
     $('#del', h).onclick = () => { sess().solves.splice(i, 1); save(); closeSheet(); refreshData(); };
@@ -502,14 +540,15 @@ function openAnalysis(i) {
 
 /* ---------- navigation ---------- */
 const trainer = createTrainer($('#vCross'), { menu: openMenu, chevron: ic(ChevronDown, 16), changed: () => applyTone() });
-const VIEWS = { timer: ['#vTimer', '#tTimer'], solves: ['#vSolves', '#tSolves'], cross: ['#vCross', '#tCross'] };
+const VIEWS = { timer: ['#vTimer', '#tTimer'], solves: ['#vSolves', '#tSolves'], stats: ['#vStats', '#tStats'], cross: ['#vCross', '#tCross'] };
 function showView(v) {
   if (v === S.view || T.mode !== 'idle') return;
   S.view = v;
   for (const [k, [view, tab]] of Object.entries(VIEWS)) { $(view).hidden = k !== v; $(tab).classList.toggle('on', k === v); }
   $('.tabs').dataset.v = v;
   setHint(false);
-  if (v === 'solves') { S.sel.clear(); S.selMode = false; renderSolves(); }
+  if (v === 'solves') renderSolves();
+  if (v === 'stats') renderStats();
   if (v === 'cross') trainer.show();
   retrig($(VIEWS[v][0]), 'enter');
   applyTone();
@@ -520,7 +559,7 @@ function switchSession(id) {
   const s = D.sessions.find((x) => x.id === id); if (!s) return;
   const evChanged = s.event !== D.event;
   D.event = s.event; D.current = id; D.last[s.event] = id; save();
-  S.sel.clear(); S.selMode = false; cancelInspect();
+  cancelInspect();
   timeEl.textContent = fmt(0, dec()); subEl.textContent = '';
   refreshData();
   if (evChanged) loadScramble();
@@ -737,7 +776,6 @@ App.addListener('backButton', () => {
   if (menuFor) closeMenu();
   else if (zoomOpen()) closeZoom();
   else if (sheetOpen()) closeSheet();
-  else if (S.selMode) { S.sel.clear(); S.selMode = false; renderSolves(); }
   else if (S.view !== 'timer') showView('timer');
   else App.exitApp();
 }).catch(() => {});
