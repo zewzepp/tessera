@@ -52,6 +52,6 @@ export function summary(L) {
   let min = Infinity;
   for (const x of ok) if (x < min) min = x;
   const rows = [{ k: 'Single', cur: v.length ? v[v.length - 1] : null, best: v.length ? min : null }];
-  for (const n of [5, 12, 50, 100]) rows.push({ k: 'Ao' + n, cur: ao(L, n), best: bestAo(L, n) });
+  for (const n of [5, 12, 50, 100]) rows.push({ k: 'Ao' + n, cur: ao(L, n) });
   return { rows, mean, dev, count: L.length };
 }

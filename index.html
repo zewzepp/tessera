@@ -5,10 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#0a0e17" />
   <title>Tessera</title>
+  <style>
+    /* shown before any script runs, removed once the background and first scramble are ready */
+    #splash { position: fixed; inset: 0; z-index: 99; display: grid; grid-template: repeat(3, 18px) / repeat(3, 18px); place-content: center; gap: 4px; background: #0a0e17; transition: opacity 0.3s; }
+    #splash i { border-radius: 4px; animation: tile 0.9s ease-in-out infinite alternate; }
+    #splash.done { opacity: 0; pointer-events: none; }
+    @keyframes tile { to { opacity: 0.25; transform: scale(0.7); } }
+  </style>
 </head>
 <body>
   <div id="bg"></div>
   <div id="app"></div>
+  <div id="splash" role="status" aria-label="Loading"><i style="background:#f4f4f5;animation-delay:0.00s"></i><i style="background:#3fb27f;animation-delay:0.12s"></i><i style="background:#e5484d;animation-delay:0.24s"></i><i style="background:#3b82d6;animation-delay:0.12s"></i><i style="background:#f2c94c;animation-delay:0.24s"></i><i style="background:#f08a3c;animation-delay:0.36s"></i><i style="background:#3fb27f;animation-delay:0.24s"></i><i style="background:#e5484d;animation-delay:0.36s"></i><i style="background:#f4f4f5;animation-delay:0.48s"></i></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

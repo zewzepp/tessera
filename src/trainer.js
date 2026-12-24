@@ -9,7 +9,7 @@ export function createTrainer(el, { menu, chevron, changed }) {
       <button class="ct-lv" aria-haspopup="listbox"></button>
       <div class="ct-scr"><div class="ct-mv">…</div><span class="note">White cross, white on top, green front</span></div>
       <div class="ct-row ct-ext" role="group" aria-label="Extend">${['Cross', '+1', '+2', '+3', '+4'].map((l, i) => `<button class="btn" data-x="${i}">${l}</button>`).join('')}</div>
-      <div class="ct-row"><button class="btn primary" data-c="new">Randomize</button><button class="btn" data-c="hint">Hint</button></div>
+      <div class="ct-row"><button class="btn" data-c="new">Randomize</button><button class="btn" data-c="hint">Hint</button></div>
     </div><div class="ct-r"></div>`;
   const $ = (s) => el.querySelector(s);
   let scr = null, hint = false, player = null, worker = null, job = 0;

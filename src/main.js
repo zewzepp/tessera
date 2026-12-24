@@ -386,7 +386,7 @@ const vS = $('#vSolves');
 // last 50 solves, oldest to newest: singles (faint), Ao5 trend (solid), best single (dot)
 function graph(L) {
   const from = Math.max(0, L.length - 50);
-  const one = L.slice(from).map(val), avg = one.map((_, i) => ao(L.slice(0, from + i + 1), 5));
+  const one = L.slice(from).map(val), avg = one.map((_, i) => ao(L.slice(Math.max(0, from + i - 4), from + i + 1), 5));
   const ok = one.filter(Number.isFinite);
   if (ok.length < 2) return '';
   const min = Math.min(...ok), max = Math.max(...ok);
@@ -728,8 +728,11 @@ function applySettings() {
 
 /* each control picks light or dark text from the part of the background behind it */
 const TONED = '#bSet, #bSess, .tabs, #bInsp, #bHint, .scr-mid, .mv, #bNew, #time, #sub, #cStats, #cAvg, .stat, .sol-head, .row, .ct-scr, .ct-lv, .ct-ext, [data-c="new"], [data-c="hint"], .ct-r';
-let toneT = 0;
-function applyTone() {
+let toneT = 0, toneRaf = 0;
+// several events can ask in the same frame; measure once
+function applyTone() { toneRaf ||= requestAnimationFrame(toneNow); }
+function toneNow() {
+  toneRaf = 0;
   const st = D.settings, el = $('#bg video, #bg img'), read = el && sampler(el);
   const base = st.dark ? 'light' : 'dark';
   // text = the opposite hue of what is behind it, pushed to near-black or near-white
@@ -746,7 +749,14 @@ function applyTone() {
     return dark ? 'dark' : 'light';
   };
   root.dataset.text = toneOf(root);
-  root.querySelectorAll(TONED).forEach((n) => { if (n.offsetParent) n.dataset.text = toneOf(n); });
+  root.querySelectorAll(TONED).forEach((n) => {
+    if (!n.offsetParent) return;
+    if (n.classList.contains('row')) { // long sessions: leave rows that are scrolled out of view
+      const r = n.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+    }
+    n.dataset.text = toneOf(n);
+  });
 }
 function watchBg() {
   clearInterval(toneT); toneT = 0;
@@ -764,17 +774,18 @@ $('#app').addEventListener('animationend', () => applyTone()); // re-measure onc
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function revealBg(el, saved) {
   const media = el.querySelector('video, img'), show = () => media.classList.add('ready');
-  if (media.tagName === 'IMG') { media.decode().then(show, show); return; }
+  if (media.tagName === 'IMG') return media.decode().then(show, show);
   if (saved.frame) el.style.backgroundImage = `url(${saved.frame})`;
-  media.addEventListener('loadeddata', () => {
-    show();
+  const loaded = new Promise((done) => media.addEventListener('error', done, { once: true }) || media.addEventListener('loadeddata', () => {
+    show(); done();
     if (saved.frame) return;
     const c = document.createElement('canvas');
     c.width = 960; c.height = Math.round((960 * media.videoHeight) / media.videoWidth) || 540;
     c.getContext('2d').drawImage(media, 0, 0, c.width, c.height);
     kvSet('bg', { ...saved, frame: c.toDataURL('image/jpeg', 0.82) }).catch(() => {});
-  }, { once: true });
+  }, { once: true }));
   media.play().catch(() => {});
+  return loaded;
 }
 let bgUrl = '';
 async function loadBg() {
@@ -790,8 +801,9 @@ async function loadBg() {
   el.innerHTML = (b.type || '').startsWith('video')
     ? `<video src="${bgUrl}" poster="${BLANK}" preload="auto" autoplay muted loop playsinline></video><div class="dim"></div>`
     : `<img src="${bgUrl}" alt=""><div class="dim"></div>`;
-  revealBg(el, b);
+  const shown = revealBg(el, b);
   watchBg();
+  return shown;
 }
 
 let wl = null;
@@ -819,10 +831,14 @@ document.fonts?.ready.then(renderScramble);
 /* ---------- boot ---------- */
 ensureSession(D.event);
 applySettings();
-loadBg();
+const bgReady = loadBg();
 timeEl.textContent = fmt(0, dec());
 subEl.textContent = '';
 buildStats();
 refreshInsp();
 refreshData();
-loadScramble();
+// hold the splash until both are on screen, but never longer than 4 s
+Promise.race([Promise.allSettled([bgReady, loadScramble()]), new Promise((r) => setTimeout(r, 4000))]).then(() => {
+  const el = $('#splash');
+  el.classList.add('done'); setTimeout(() => el.remove(), 350);
+});

@@ -54,8 +54,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .panel, .well { background: none; border: 0; box-shadow: none; }
 
 /* press feedback: sink in, GPU transform only */
-.ibtn, .btn, .opt, .row, .pz, .seg button, .tabs button, .dc-net, .sess, .dd, .mi, .pz { transition: transform 0.14s var(--ease), background-color 0.18s var(--ease), color 0.18s var(--ease), opacity 0.2s var(--ease); }
-.ibtn:active, .btn:active, .opt:active, .row:active, .pz:active, .dc-net:active, .sess:active, .dd:active { transform: scale(0.97); background: var(--tint); }
+.ibtn, .btn, .opt, .pz, .seg button, .tabs button, .dc-net, .sess, .dd, .mi, .pz { transition: transform 0.14s var(--ease), background-color 0.18s var(--ease), color 0.18s var(--ease), opacity 0.2s var(--ease); }
+.ibtn:active, .btn:active, .opt:active, .pz:active, .dc-net:active, .sess:active, .dd:active { transform: scale(0.97); background: var(--tint); }
 .seg button:active, .tabs button:active { transform: scale(0.97); }
 
 #app { height: 100vh; height: 100dvh; }
@@ -209,6 +209,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .row .dt { font-size: 11px; color: var(--tx3); }
 .swipe { flex: none; position: relative; }
 .swipe .row { transition: width 0.2s var(--ease), background-color 0.18s var(--ease); }
+.row:active { background: var(--tint); }
 .bin { position: absolute; top: 0; right: 0; width: 56px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--neg); color: #fff; visibility: hidden; }
 .swipe.del .bin { visibility: visible; }
 .swipe .bit { position: absolute; width: 11px; height: 11px; border-radius: 3px; pointer-events: none; }
@@ -321,10 +322,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ct-row { display: flex; gap: 8px; border-radius: 14px; }
 .ct-row .btn { margin: 0; min-height: 40px; }
 /* same outlined boxes as the Stats tab */
-.ct-lv, .ct-scr, .ct-row .btn:not(.primary) { border: 1px solid color-mix(in srgb, var(--tx) 40%, transparent); }
-.ct-row .btn:not(.primary) { background: none; }
+.ct-lv, .ct-scr, .ct-row .btn { border: 1px solid color-mix(in srgb, var(--tx) 40%, transparent); }
+.ct-row .btn { background: none; }
 .ct-ext .btn { padding: 0 4px; }
-.ct-row .btn[aria-pressed='true'] { background: var(--on); color: var(--accent); }
+.ct-row .btn[aria-pressed='true'], .ct-row .btn:active { background: var(--accent); color: var(--ink); }
 .ct-r { flex: 1; min-width: 0; min-height: 0; }
 .ct-r .pl { flex-direction: column; height: 100%; gap: 6px; }
 .ct-r .pl-net { flex: 1; min-height: 0; width: 100%; max-width: none; aspect-ratio: auto; }
