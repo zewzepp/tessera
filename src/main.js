@@ -4,11 +4,11 @@ import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, X, Plus, Lightbulb, Timer, List } from 'lucide';
+import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, List } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
 import { val, fmt, solveStr, summary, ao, subOf } from './stats.js';
 import { take, solveScramble } from './scramble.js';
-import { cubeNet, isMove, isSolved, applyScramble, turn } from './cube.js';
+import { COLORS, cubeNet, isMove, isSolved, applyScramble, turn } from './cube.js';
 import { bestCross, onBottom } from './cross.js';
 import { solveCFOP } from './cfop.js';
 import { createPlayer } from './viewer.js';
@@ -411,7 +411,7 @@ function renderSolves() {
   const last = L.slice(-5).reverse().map((s) => solveStr(s, d)).join(', ') || '–';
   const rows = L.map((s, i) => i).reverse().map((i) => {
     const s = L[i];
-    return `<button class="row${ins && i === L.length - 1 ? ' ins' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button>`;
+    return `<div class="swipe"><span class="bin">${ic(Trash2, 18)}</span><button class="row${ins && i === L.length - 1 ? ' ins' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${solveStr(s, d)}</span><span class="dt">${new Date(s.ts).toLocaleDateString()}</span></button></div>`;
   }).join('');
   vS.innerHTML = `<div class="stat last">${chip('Last 5', last)}</div>
     <div class="sol-head"><span class="note">Tap a solve for details, slide left to delete</span></div>
@@ -419,9 +419,41 @@ function renderSolves() {
   $('.list', vS).scrollTop = top;
   applyTone();
 }
-/* slide a row left to delete it */
+/* a deleted time bursts into cube stickers, then the list closes the gap */
+let bursting = false;
+function burst(box) {
+  const row = box.querySelector('.row'), w = row.offsetWidth, cols = Object.values(COLORS);
+  row.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.9 }], { duration: 180, fill: 'forwards' });
+  box.querySelector('.bin').animate([{ scale: 1 }, { scale: 1.2 }, { scale: 0 }], { duration: 420, fill: 'forwards' });
+  for (let k = 0; k < 24; k++) {
+    const bit = document.createElement('i');
+    bit.className = 'bit';
+    bit.style.cssText = `left:${((k % 12) + 0.5) * (w / 12)}px;top:${k < 12 ? 10 : 24}px;background:${cols[k % cols.length]}`;
+    box.append(bit);
+    const x = (Math.random() - 0.5) * 70, y = (Math.random() - 0.6) * 60, turn = (Math.random() - 0.5) * 540;
+    bit.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${x}px, ${y}px) rotate(${turn / 2}deg)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${x * 1.5}px, ${y + 50}px) rotate(${turn}deg) scale(0.3)`, opacity: 0 },
+    ], { duration: 520, easing: 'ease-out', fill: 'forwards' });
+  }
+  return box.animate([{ height: `${box.offsetHeight}px`, marginBottom: '0px' }, { height: '0px', marginBottom: '0px' }],
+    { duration: 200, delay: 420, easing: 'ease-in', fill: 'forwards' }).finished;
+}
+function removeSolve(i) {
+  const box = $(`.row[data-i="${i}"]`, vS)?.parentElement;
+  sess().solves.splice(i, 1); save();
+  const done = () => { bursting = false; refreshData(); };
+  if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  bursting = true; // row numbers are stale until the re-render
+  burst(box).then(done, done);
+}
+
+/* slide a row left until the bin shows, release to delete */
+const BIN = 64;
 let sw = null, swiped = false;
 vS.addEventListener('pointerdown', (e) => {
+  if (bursting) return;
   swiped = false;
   const row = e.target.closest('.row');
   sw = row && e.isPrimary ? { row, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0 } : null;
@@ -435,9 +467,10 @@ vS.addEventListener('pointermove', (e) => {
     sw.row.setPointerCapture(sw.id);
     sw.row.style.transition = 'none';
   }
-  sw.dx = Math.min(0, dx);
-  sw.row.style.transform = `translateX(${sw.dx}px)`;
-  sw.row.classList.toggle('del', -sw.dx > sw.row.offsetWidth * 0.35);
+  // the row only gives up the bin's width, so its number and time stay on screen
+  sw.dx = Math.max(-BIN, Math.min(0, dx));
+  sw.row.style.width = `calc(100% - ${-sw.dx}px)`;
+  sw.row.parentElement.classList.toggle('del', sw.dx === -BIN);
 });
 const endSwipe = (e) => {
   if (!sw || e.pointerId !== sw.id) return;
@@ -445,15 +478,15 @@ const endSwipe = (e) => {
   sw = null;
   if (!swiped) return;
   row.style.transition = '';
-  if (e.type === 'pointerup' && -dx > row.offsetWidth * 0.35) {
-    sess().solves.splice(+row.dataset.i, 1); save(); refreshData(); toast('Solve deleted');
-  } else { row.style.transform = ''; row.classList.remove('del'); }
+  if (e.type === 'pointerup' && dx === -BIN) {
+    removeSolve(+row.dataset.i);
+  } else { row.style.width = ''; row.parentElement.classList.remove('del'); }
 };
 vS.addEventListener('pointerup', endSwipe);
 vS.addEventListener('pointercancel', endSwipe);
 vS.addEventListener('click', (e) => {
   const r = e.target.closest('.row');
-  if (r && !swiped) openDetail(+r.dataset.i);
+  if (r && !swiped && !bursting) openDetail(+r.dataset.i);
 });
 let scrollT = 0; // rows move over the background, so re-pick their colours after scrolling
 vS.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(applyTone, 80); }, true);
@@ -482,7 +515,7 @@ function openDetail(i) {
     $('#use', h).onclick = () => { tok++; closeSheet(); showView('timer'); showScramble({ text: s.scr, official: true }); };
     $('#an', h).onclick = () => openAnalysis(i);
     $('#cp', h).onclick = async () => { try { await navigator.clipboard.writeText(s.scr || ''); toast('Scramble copied'); } catch { toast('Copy failed'); } };
-    $('#del', h).onclick = () => { sess().solves.splice(i, 1); save(); closeSheet(); refreshData(); };
+    $('#del', h).onclick = () => { closeSheet(); removeSolve(i); };
   }, 'solve');
 }
 
