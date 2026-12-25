@@ -313,7 +313,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
 #vTimer { touch-action: none; }
 /* cross trainer: controls left, cube right */
-#vCross { flex-direction: row; gap: 14px; }
+#vCross, #vAlg { flex-direction: row; gap: 14px; }
+.tabs button::after { content: ''; position: absolute; inset: -7px 0; }
+.mt { width: min(360px, 100%); margin: auto; display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.mt-n b { font: 500 48px/56px var(--mono); }
+.ct-row.al-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+#vAlg .al-cases { width: 28%; }
+#vAlg .al-list { width: 34%; }
+[data-p] { height: auto; padding: 8px; text-align: left; font-family: var(--mono); }
 .ct-l { width: 46%; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .ct-l > * { flex: none; }
 .ct-lv { display: flex; justify-content: space-between; align-items: center; height: 40px; padding: 0 12px; border-radius: 14px; font-weight: 600; }

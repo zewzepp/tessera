@@ -12,7 +12,7 @@ const crossPos = (f) => {
   return out;
 };
 // camera that looks at the face being solved
-const VIEW = { D: { pitch: -0.5 }, U: { pitch: 0.5 }, F: { pitch: 0.3 }, R: { pitch: 0.3 }, B: { pitch: 0.3, yaw: -0.52 + Math.PI }, L: { pitch: 0.3, yaw: -0.52 + Math.PI } };
+const VIEW = { FL: { pitch: 0.5, yaw: 0.52 }, D: { pitch: -0.5 }, U: { pitch: 0.5 }, F: { pitch: 0.3 }, R: { pitch: 0.3 }, B: { pitch: 0.3, yaw: -0.52 + Math.PI }, L: { pitch: 0.3, yaw: -0.52 + Math.PI } };
 const ic = (node) => {
   const el = createElement(node);
   el.setAttribute('width', 16); el.setAttribute('height', 16); el.setAttribute('stroke-width', '1.5');

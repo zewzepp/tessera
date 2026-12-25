@@ -4,7 +4,7 @@ import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, List } from 'lucide';
+import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, List, Menu } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
 import { val, fmt, solveStr, summary, ao, subOf } from './stats.js';
 import { take, solveScramble } from './scramble.js';
@@ -14,6 +14,7 @@ import { solveCFOP } from './cfop.js';
 import { createPlayer } from './viewer.js';
 import { sampler } from './tone.js';
 import { createTrainer } from './trainer.js';
+import { createMetronome, createAlgs } from './utility.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const ic = (node, size = 18) => {
@@ -33,7 +34,7 @@ $('#app').innerHTML = `
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
     <button class="sess panel" id="bSess" aria-label="Choose session"><span class="badge" id="evName"></span><span id="sessName" class="sname"></span>${ic(ChevronDown, 16)}</button>
-    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tStats" aria-label="Stats"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg></button><button id="tCross" aria-label="Cross trainer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></button></nav>
+    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tStats" aria-label="Stats"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg></button><button id="tCross" aria-label="Utility" aria-haspopup="listbox">${ic(Menu)}</button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="tools">
@@ -53,6 +54,8 @@ $('#app').innerHTML = `
   <div id="vSolves" class="view" hidden></div>
   <div id="vStats" class="view" hidden></div>
   <div id="vCross" class="view" hidden></div>
+  <div id="vMetro" class="view" hidden></div>
+  <div id="vAlg" class="view" hidden></div>
 </div>
 <div id="host"></div>
 <div id="menu"></div>
@@ -573,20 +576,27 @@ function openAnalysis(i) {
 
 /* ---------- navigation ---------- */
 const trainer = createTrainer($('#vCross'), { menu: openMenu, chevron: ic(ChevronDown, 16), changed: () => applyTone() });
-const VIEWS = { timer: ['#vTimer', '#tTimer'], solves: ['#vSolves', '#tSolves'], stats: ['#vStats', '#tStats'], cross: ['#vCross', '#tCross'] };
+const VIEWS = { timer: ['#vTimer', '#tTimer'], solves: ['#vSolves', '#tSolves'], stats: ['#vStats', '#tStats'], cross: ['#vCross', '#tCross'], metro: ['#vMetro', '#tCross'], alg: ['#vAlg', '#tCross'] };
+const metro = createMetronome($('#vMetro'), { changed: () => applyTone() });
+const algs = createAlgs($('#vAlg'), { changed: () => applyTone() });
+const UTILS = [['cross', 'Cross trainer'], ['metro', 'Metronome'], ['alg', 'Algorithms']];
 function showView(v) {
   if (v === S.view || T.mode !== 'idle') return;
   S.view = v;
-  for (const [k, [view, tab]] of Object.entries(VIEWS)) { $(view).hidden = k !== v; $(tab).classList.toggle('on', k === v); }
-  $('.tabs').dataset.v = v;
+  for (const [k, [view, tab]] of Object.entries(VIEWS)) { $(view).hidden = k !== v; $(tab).classList.toggle('on', tab === VIEWS[v][1]); }
+  $('.tabs').dataset.v = VIEWS[v][1] === '#tCross' ? 'cross' : v;
+  if (v !== 'metro') metro.stop();
   setHint(false);
   if (v === 'solves') renderSolves();
   if (v === 'stats') renderStats();
   if (v === 'cross') trainer.show();
+  if (v === 'metro') metro.show();
+  if (v === 'alg') algs.show();
   retrig($(VIEWS[v][0]), 'enter');
   applyTone();
 }
 for (const [k, [, tab]] of Object.entries(VIEWS)) $(tab).onclick = () => showView(k);
+$('#tCross').onclick = (e) => { if (T.mode === 'idle') openMenu(e.currentTarget, UTILS, S.view, showView); };
 
 function switchSession(id) {
   const s = D.sessions.find((x) => x.id === id); if (!s) return;

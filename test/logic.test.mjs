@@ -174,3 +174,36 @@ test('CFOP solves random scrambles and the OLL/PLL tables are complete', async (
   assert.equal(oll.size, 216);
   assert.equal(pll.size, 288);
 });
+
+test('algorithm suggestions exist for both hands', async () => {
+  const { suggest, TABLE } = await import('../src/algs.js');
+  for (const set of ['OLL', 'PLL']) TABLE[set].forEach((_, i) => {
+    for (const h of ['R', 'L']) assert.ok(suggest(set, i, h).length, `${set} ${i + 1} ${h}`);
+  });
+});
+
+test('every stored algorithm solves its case', async () => {
+  const { suggest, TABLE, F2L } = await import('../src/algs.js');
+  const { default: DB } = await import('../src/algdata.js');
+  for (const set of ['F2L', 'OLL', 'PLL']) (set === 'F2L' ? F2L : TABLE[set]).forEach((_, i) => {
+    assert.ok(DB[set][i].length);
+    assert.equal(suggest(set, i, 'R').length, DB[set][i].length, `${set} ${i + 1}`);
+    if (set !== 'F2L') assert.equal(suggest(set, i, 'L').length, DB[set][DB.mirror[set][i]].length, `${set} ${i + 1} left`);
+  });
+});
+
+test('F2L table: 41 distinct cases that only touch the front-right slot', async () => {
+  const { F2L, run, reverse } = await import('../src/algs.js');
+  const { solvedStickers } = await import('../src/cube.js');
+  const ref = solvedStickers(3), key = (s) => `${s.p}/${s.nm}`;
+  const pair = ref.map((s, i) => (s.p[0] === 2 && s.p[2] === 2 && s.p[1] < 2 ? i : -1)).filter((i) => i >= 0);
+  const seen = new Set();
+  F2L.forEach((alg, n) => {
+    const st = run(ref, reverse(alg));
+    ref.forEach((r, i) => { if (r.p[1] < 2 && !pair.includes(i)) assert.equal(key(st[i]), key(r), `F2L ${n + 1} disturbs a slot`); });
+    const c = ['', 'U', 'U2', "U'"].map((u) => { const t = run(st, u ? [u] : []); return pair.map((i) => key(t[i])).join(); }).sort()[0];
+    assert.ok(!seen.has(c) && c !== pair.map((i) => key(ref[i])).join(), `F2L ${n + 1} repeats or is solved`);
+    seen.add(c);
+  });
+  assert.equal(seen.size, 41);
+});
