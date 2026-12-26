@@ -7,16 +7,19 @@
   <title>Tessera</title>
   <style>
     /* shown before any script runs, removed once the background and first scramble are ready */
-    #splash { position: fixed; inset: 0; z-index: 99; display: grid; grid-template: repeat(3, 18px) / repeat(3, 18px); place-content: center; gap: 4px; background: #0a0e17; transition: opacity 0.3s; }
-    #splash i { border-radius: 4px; animation: tile 0.9s ease-in-out infinite alternate; }
+    #splash { position: fixed; inset: 0; z-index: 99; display: grid; grid-template: repeat(3, 22px) / repeat(3, 22px); place-content: center; gap: 4px; background: #0a0e17; transition: opacity 0.3s; }
+    #splash i { border-radius: 4px; background: #17324a; animation: grid 0.2s ease-out both; }
+    #splash .t { animation: grid 0.2s ease-out both, lit 0.25s ease-out var(--d) forwards; }
+    @keyframes grid { from { opacity: 0; } }
+    @keyframes lit { to { background: #a8def5; } }
+    @media (prefers-reduced-motion: reduce) { #splash i { animation: none; } #splash .t { animation: none; background: #a8def5; } }
     #splash.done { opacity: 0; pointer-events: none; }
-    @keyframes tile { to { opacity: 0.25; transform: scale(0.7); } }
   </style>
 </head>
 <body>
   <div id="bg"></div>
   <div id="app"></div>
-  <div id="splash" role="status" aria-label="Loading"><i style="background:#f4f4f5;animation-delay:0.00s"></i><i style="background:#3fb27f;animation-delay:0.12s"></i><i style="background:#e5484d;animation-delay:0.24s"></i><i style="background:#3b82d6;animation-delay:0.12s"></i><i style="background:#f2c94c;animation-delay:0.24s"></i><i style="background:#f08a3c;animation-delay:0.36s"></i><i style="background:#3fb27f;animation-delay:0.24s"></i><i style="background:#e5484d;animation-delay:0.36s"></i><i style="background:#f4f4f5;animation-delay:0.48s"></i></div>
+  <div id="splash" role="status" aria-label="Loading"><i class="t" style="--d:0.25s"></i><i class="t" style="--d:0.35s"></i><i class="t" style="--d:0.45s"></i><i></i><i class="t" style="--d:0.6s"></i><i></i><i></i><i class="t" style="--d:0.75s"></i><i></i></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

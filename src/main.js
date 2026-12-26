@@ -847,8 +847,9 @@ subEl.textContent = '';
 buildStats();
 refreshInsp();
 refreshData();
-// hold the splash until both are on screen, but never longer than 4 s
-Promise.race([Promise.allSettled([bgReady, loadScramble()]), new Promise((r) => setTimeout(r, 4000))]).then(() => {
+// hold the splash until both are on screen (4 s at most) and the intro has played
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+Promise.all([Promise.race([Promise.allSettled([bgReady, loadScramble()]), wait(4000)]), wait(1200)]).then(() => {
   const el = $('#splash');
   el.classList.add('done'); setTimeout(() => el.remove(), 350);
 });
