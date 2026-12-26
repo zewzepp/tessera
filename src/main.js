@@ -4,7 +4,7 @@ import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, List, Menu } from 'lucide';
+import { createElement, Settings, Eye, EyeOff, RefreshCw, ChevronDown, Trash2, X, Plus, Lightbulb, Timer, History, Menu } from 'lucide';
 import { D, EVENTS, save, saveNow, sess, event, ensureSession, newSession, kvSet, kvGet, kvDel } from './store.js';
 import { val, fmt, solveStr, summary, ao, subOf } from './stats.js';
 import { take, solveScramble } from './scramble.js';
@@ -34,7 +34,7 @@ $('#app').innerHTML = `
   <header class="top">
     <button class="ibtn panel" id="bSet" aria-label="Settings">${ic(Settings)}</button>
     <button class="sess panel" id="bSess" aria-label="Choose session"><span class="badge" id="evName"></span><span id="sessName" class="sname"></span>${ic(ChevronDown, 16)}</button>
-    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(List)}</button><button id="tStats" aria-label="Stats"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg></button><button id="tCross" aria-label="Utility" aria-haspopup="listbox">${ic(Menu)}</button></nav>
+    <nav class="tabs well" data-v="timer"><button id="tTimer" class="on" aria-label="Timer">${ic(Timer)}</button><button id="tSolves" aria-label="Solves">${ic(History)}</button><button id="tStats" aria-label="Stats"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg></button><button id="tCross" aria-label="Utility" aria-haspopup="listbox">${ic(Menu)}</button></nav>
   </header>
   <div id="vTimer" class="view">
     <section class="tools">
